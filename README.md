@@ -743,9 +743,9 @@ MIT License — see [LICENSE](LICENSE) for details.
 
 ---
 
-## Infinity Tech Stack Ecosystem
+## Interactive Live Showcase & Infinity Tech Stack Ecosystem
 
-- **Open-Source Systems Catalog:** [https://infinitytechstack.uk/#open-source](https://infinitytechstack.uk/#open-source)
+- **The Forge Interactive Live Showcase & Evolution Arena Simulator:** [https://infinitytechstack.uk/the-forge](https://infinitytechstack.uk/the-forge)
 - **Companion Evolution Judge (Vitalis v1333 JIT):** [https://infinitytechstack.uk/vitalis-v1333](https://infinitytechstack.uk/vitalis-v1333)
 - **HARNESS Local 30B-32B Agent Engine:** [https://infinitytechstack.uk/harness](https://infinitytechstack.uk/harness)
 - **Free Companion Courses:** [AI Agents Academy](https://infinitytechstack.uk/agents-academy) · [Rust Systems Academy](https://infinitytechstack.uk/rust-academy)
