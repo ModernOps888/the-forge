@@ -30,7 +30,7 @@ from .fitness_engine import score as score_code, score as fitness_score, Vitalis
 from .memory import MemoryEngine, get_memory
 from .tracer import ExecutionTracer, get_tracer
 
-__version__ = "2.6.0"
+__version__ = "2.6.1"
 __all__ = [
     # Core
     "Arena", "ArenaConfig",

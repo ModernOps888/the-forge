@@ -26,25 +26,25 @@ from . import compiler as _c     # hotpath EMA for trend tracking
 # ── OpenRouter Pricing ($ per 1M tokens) ─────────────────────────────────────
 
 PRICING = {
-    # Ultra / Elite tier (December 2026)
-    "anthropic/claude-fable-5-2":   {"input": 10.00, "output": 50.00},
-    "anthropic/claude-mythos-5-2":  {"input": 15.00, "output": 75.00},
-    "anthropic/claude-opus-5-5":    {"input": 5.00, "output": 25.00},
-    "openai/gpt-6.3-astra":         {"input": 2.50, "output": 10.00},
-    "openai/gpt-6.2-astra":         {"input": 2.00, "output": 8.00},
+    # Ultra / Elite tier (December 14, 2026)
+    "anthropic/claude-fable-5-2":   {"input": 8.00, "output": 40.00},
+    "anthropic/claude-mythos-5-2":  {"input": 8.00, "output": 40.00},
+    "anthropic/claude-opus-5-5":    {"input": 4.00, "output": 20.00},
+    "openai/gpt-6.3-astra":         {"input": 8.00, "output": 40.00},
+    "openai/gpt-6.2-astra":         {"input": 8.00, "output": 40.00},
     # Premium tier
-    "anthropic/claude-sonnet-5-5":  {"input": 3.00, "output": 15.00},
-    "anthropic/claude-haiku-5-5":   {"input": 0.80, "output": 4.00},
-    "openai/gpt-6.2-sol":           {"input": 3.00, "output": 24.00},
-    "google/gemini-4-carbon":       {"input": 2.00, "output": 12.00},
-    "google/gemini-4-neon":         {"input": 1.00, "output": 6.00},
-    "google/gemini-4-hydrogen":     {"input": 0.30, "output": 1.20},
-    "google/gemini-3.8-flash":      {"input": 0.15, "output": 0.60},
-    "x-ai/grok-4.7":                {"input": 3.00, "output": 15.00},
-    "deepseek/deepseek-v4-pro":     {"input": 0.45, "output": 1.80},
+    "anthropic/claude-sonnet-5-5":  {"input": 2.00, "output": 10.00},
+    "anthropic/claude-haiku-5-5":   {"input": 0.10, "output": 0.50},
+    "openai/gpt-6.2-sol":           {"input": 2.00, "output": 10.00},
+    "google/gemini-4-carbon":       {"input": 4.00, "output": 20.00},
+    "google/gemini-4-neon":         {"input": 3.00, "output": 15.00},
+    "google/gemini-4-hydrogen":     {"input": 1.50, "output": 7.50},
+    "google/gemini-3.8-flash":      {"input": 0.75, "output": 3.75},
+    "x-ai/grok-4.7":                {"input": 2.00, "output": 6.00},
+    "deepseek/deepseek-v4-pro":     {"input": 1.32, "output": 3.96},
     # Economy / Open-weight tier
-    "openai/gpt-6.1-terra":         {"input": 0.60, "output": 2.40},
-    "openai/gpt-6-luna":            {"input": 0.15, "output": 0.60},
+    "openai/gpt-6.1-terra":         {"input": 1.00, "output": 5.00},
+    "openai/gpt-6-luna":            {"input": 0.10, "output": 0.50},
     "meta-llama/llama-4-maverick":  {"input": 0.35, "output": 0.45},
     "meta-llama/llama-4-scout":     {"input": 0.18, "output": 0.25},
     # Local SLM (free — runs on local GPU/CPU via Ollama)

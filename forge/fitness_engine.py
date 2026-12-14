@@ -54,7 +54,7 @@ class VitalisFitnessReport:
     novelty:      DimensionScore = field(default_factory=lambda: DimensionScore(0, ""))
 
     scored_at_ms: float = 0.0
-    engine_version: str = "vitalis-fitness/2.4"
+    engine_version: str = "vitalis-fitness/2.6"
 
     @property
     def total(self) -> float:

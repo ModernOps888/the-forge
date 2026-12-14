@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-The Forge v2.6.0 — Comprehensive End-to-End Verification Suite
+The Forge v2.6.1 — Comprehensive End-to-End Verification Suite
 ==============================================================
 Tests all 16 core modules in `forge/`, CLI subcommands (`forge_cli.py`),
 live HTTP server (`forge_server.py`) + security gates, and MCP server
@@ -31,7 +31,7 @@ class TestForgeCoreSuite(unittest.TestCase):
 
     def test_01_sdk_exports_and_version(self):
         import forge
-        self.assertEqual(forge.__version__, "2.6.0")
+        self.assertEqual(forge.__version__, "2.6.1")
         required_exports = [
             "Arena", "ArenaConfig", "Challenge", "Submission", "FitnessScore",
             "CompilationGate", "Provider", "CompilationResult", "Tournament",
@@ -558,7 +558,7 @@ class TestForgeCoreSuite(unittest.TestCase):
 
         # Initialize
         init_resp = forge_mcp.handle_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-        self.assertEqual(init_resp["result"]["serverInfo"]["version"], "2.6.0")
+        self.assertEqual(init_resp["result"]["serverInfo"]["version"], "2.6.1")
 
         # Tools list
         list_resp = forge_mcp.handle_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})

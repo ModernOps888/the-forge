@@ -4,7 +4,8 @@
 
 ### Multi-Agent Code Evolution Platform
 
-[![Version](https://img.shields.io/badge/Release-v2.6.0-f97316?style=for-the-badge)](https://github.com/ModernOps888/the-forge/releases/tag/v2.6.0)
+[![Version](https://img.shields.io/badge/Release-v2.6.1-f97316?style=for-the-badge)](https://github.com/ModernOps888/the-forge/releases/tag/v2.6.1)
+[![Tests](https://img.shields.io/badge/Tests-13%2F13_passed-22c55e?style=for-the-badge)](tests/test_forge_comprehensive.py)
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![Vitalis](https://img.shields.io/badge/Powered_by-Vitalis_JIT-b7410e?style=for-the-badge&logo=rust&logoColor=white)](https://github.com/ModernOps888/vitalis)
 [![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](LICENSE)
@@ -598,7 +599,7 @@ The Forge doesn't use vibes. Every comparison uses proper statistics:
 ```
 the-forge/
 ├── forge/
-│   ├── __init__.py           # Package exports (v2.6.0)
+│   ├── __init__.py           # Package exports (v2.6.1)
 │   ├── models.py             # Data models (Challenge, Submission, FitnessScore, etc.)
 │   ├── compiler.py           # Vitalis JIT + CLI + isolated subprocess .sl fallback (7 gates)
 │   ├── benchmark.py          # Welford stats, Student's t 95% CI, Welch's t-test, MAD outliers
@@ -617,14 +618,14 @@ the-forge/
 │   ├── replay.py             # Deterministic tournament replay & A/B testing (`run_ab_test`)
 │   └── vitalis_ffi.py        # Vitalis Rust FFI bindings
 ├── tests/
-│   ├── test_forge_comprehensive.py # Full 13-part end-to-end verification suite
+│   ├── test_forge_comprehensive.py # Full 13-part end-to-end verification suite (13/13 verified)
 │   └── test_forge.py         # Test runner entry point
 ├── dashboard/
 │   └── index.html            # Full interactive dashboard (single-file, zero external JS deps)
 ├── challenges/
 │   └── sort_integers.json    # Example challenge definition
 ├── forge_server.py           # ThreadingHTTPServer API server (2,100+ lines)
-├── forge_cli.py              # Full CLI entry point (9 subcommands)
+├── forge_cli.py              # Full CLI entry point (12 subcommands)
 ├── forge_desktop.py          # Native Windows desktop tray & Explorer context menu bridge
 ├── forge_mcp.py              # MCP server interface (13 tools over JSON-RPC 2.0 stdio)
 ├── launch.ps1                # Windows PowerShell launcher
@@ -679,7 +680,7 @@ the-forge/
 | `vitalis_score` | 6-dimensional polyglot code fitness evaluation (`0-100` + grade `A+` to `F`) |
 | `forge_compile` | Compile & execute `.sl` code through the 7-gate Vitalis pipeline |
 | `forge_benchmark` | Benchmark `.sl` code across $N$ runs with Welford stats & 95% Student's $t$ CI |
-| `forge_build` | Multi-LLM Agent Factory competition across 17 artifact types |
+| `forge_build` | Multi-LLM Agent Factory competition across 18 artifact types |
 | `forge_orchestrate` | Architect + multi-model competitive challenge generation & evolution |
 | `forge_research` | Multi-agent parallel research query |
 | `forge_consensus` | Multi-agent query + authoritative synthesis |
@@ -703,7 +704,7 @@ the-forge/
 - [x] **IDE-agnostic export bridge** (VS Code, Cursor, Windsurf, Antigravity, clipboard)
 - [x] Budget & cost tracking with EMA spike detection
 - [x] Enterprise governance (provenance chain, policy engine, circuit breaker)
-- [x] Agent Factory (17 artifact types, 8 languages)
+- [x] Agent Factory (18 artifact types, 9 languages)
 - [x] Auto-deployment wiring for all artifact types
 - [x] Three-tier memory engine (working/episodic/semantic)
 - [x] Self-improvement engine with fitness gating
@@ -714,7 +715,7 @@ the-forge/
 - [x] MCP server (13 tools, smart-routed, stdout-isolated JSON-RPC 2.0)
 - [x] Deterministic tournament replay & A/B testing (`create_replay_config`, `run_replay`, `run_ab_test`)
 - [x] **KLS Stochastic Localization Tilt Selection, Poincaré Spectral Diagnostics & Lean 4 Proof Factory (`v2.5.0`)**
-- [x] **Dashboard DOM XSS Elimination, Security Gates, Subprocess `.sl` Isolation & Dec 2026 Models (`v2.6.0`)**
+- [x] **Dashboard DOM XSS Elimination, Security Gates, Subprocess `.sl` Isolation & Dec 2026 Models (`v2.6.1`)**
 - [ ] SQLite evolution ledger
 - [ ] Multi-user collaboration mode
 - [ ] WebSocket real-time dashboard updates
@@ -725,7 +726,7 @@ the-forge/
 
 MIT License: see [LICENSE](LICENSE) for details.
 
-## 🔧 Recent Changes (v2.6.0: Security Hardening, Subprocess Isolation & Dec 2026 Models)
+## 🔧 Recent Changes (v2.6.1: Security Hardening, Subprocess Isolation & Dec 2026 Models)
 
 - **Dashboard XSS Elimination (`dashboard/index.html`)**: Replaced all 30+ `innerHTML`/`outerHTML` sinks and inline `onclick` path interpolations with safe DOM node builders (`textContent`, `createElement`) and `data-*` delegated click handlers; updated `window.fetch` wrapper to preserve `Headers` instances.
 - **HTTP Security Headers, CORS & Auth-Bootstrap Hardening (`forge_server.py`)**: Emitted `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer` on all HTML and API responses; locked `GET /api/auth-bootstrap` to `Sec-Fetch-Site: same-origin` / exact server origin; tightened CORS to exact server origin; fixed `log_request_custom` to log actual HTTP status codes; set `0o600` permissions on `.forge_key` on POSIX.

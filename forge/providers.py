@@ -88,10 +88,24 @@ def _ollama_host() -> str:
 _VENDOR_MAP = {
     "anthropic/": ("ANTHROPIC_API_KEY", "anthropic"),
     "openai/":    ("OPENAI_API_KEY",    "openai"),
-    "google/":    ("GOOGLE_AI_API_KEY", "google"),
+    "google/":    ("GEMINI_API_KEY",    "google"),
     "deepseek/":  ("DEEPSEEK_API_KEY",  "deepseek"),
     "x-ai/":      ("XAI_API_KEY",       "xai"),
 }
+
+_ENV_KEY_FALLBACKS = {
+    "GEMINI_API_KEY":    ("GEMINI_API_KEY", "GOOGLE_AI_API_KEY"),
+    "GOOGLE_AI_API_KEY": ("GEMINI_API_KEY", "GOOGLE_AI_API_KEY"),
+}
+
+
+def _get_vendor_key(env_var: str) -> str:
+    """Resolve an API key from `env_var` with backward-compatible fallback aliases."""
+    for candidate in _ENV_KEY_FALLBACKS.get(env_var, (env_var,)):
+        val = os.environ.get(candidate, "")
+        if val:
+            return val
+    return ""
 
 
 def _resolve_vendor(model_id: str) -> tuple[str, str]:
@@ -102,7 +116,7 @@ def _resolve_vendor(model_id: str) -> tuple[str, str]:
     """
     for prefix, (env_var, vendor_name) in _VENDOR_MAP.items():
         if model_id.startswith(prefix):
-            direct_key = os.environ.get(env_var, "")
+            direct_key = _get_vendor_key(env_var)
             if direct_key:
                 return vendor_name, direct_key
             break  # no direct key → fall through to OpenRouter
@@ -124,13 +138,13 @@ def _pick_available_model(preferred: str, tier: str = "simple") -> str:
 
     model_id = MODELS.get(preferred, preferred)
     for prefix, (env_var, _) in _VENDOR_MAP.items():
-        if model_id.startswith(prefix) and os.environ.get(env_var, ""):
+        if model_id.startswith(prefix) and _get_vendor_key(env_var):
             return preferred
 
     # Check which direct vendor keys are configured
     tier_fallbacks = {
         "simple": [
-            ("GOOGLE_AI_API_KEY", "gemini-lite"),
+            ("GEMINI_API_KEY", "gemini-lite"),
             ("DEEPSEEK_API_KEY", "deepseek"),
             ("OPENAI_API_KEY", "gpt-mini"),
             ("ANTHROPIC_API_KEY", "claude-haiku"),
@@ -138,7 +152,7 @@ def _pick_available_model(preferred: str, tier: str = "simple") -> str:
         ],
         "medium": [
             ("OPENAI_API_KEY", "gpt-mini"),
-            ("GOOGLE_AI_API_KEY", "gemini-neon"),
+            ("GEMINI_API_KEY", "gemini-neon"),
             ("DEEPSEEK_API_KEY", "deepseek"),
             ("ANTHROPIC_API_KEY", "claude"),
             ("XAI_API_KEY", "grok"),
@@ -146,13 +160,13 @@ def _pick_available_model(preferred: str, tier: str = "simple") -> str:
         "hard": [
             ("ANTHROPIC_API_KEY", "claude"),
             ("OPENAI_API_KEY", "gpt"),
-            ("GOOGLE_AI_API_KEY", "gemini"),
+            ("GEMINI_API_KEY", "gemini"),
             ("DEEPSEEK_API_KEY", "deepseek"),
             ("XAI_API_KEY", "grok"),
         ],
     }
     for env_var, candidate in tier_fallbacks.get(tier, tier_fallbacks["simple"]):
-        if os.environ.get(env_var, ""):
+        if _get_vendor_key(env_var):
             return candidate
     return preferred
 
@@ -163,14 +177,14 @@ def get_vendor_status() -> dict[str, dict]:
         "openrouter":  {"key_env": "OPENROUTER_API_KEY",  "endpoint": OPENROUTER_URL},
         "anthropic":   {"key_env": "ANTHROPIC_API_KEY",   "endpoint": ANTHROPIC_URL},
         "openai":      {"key_env": "OPENAI_API_KEY",      "endpoint": OPENAI_URL},
-        "google":      {"key_env": "GOOGLE_AI_API_KEY",   "endpoint": GOOGLE_AI_URL},
+        "google":      {"key_env": "GEMINI_API_KEY",      "endpoint": GOOGLE_AI_URL},
         "deepseek":    {"key_env": "DEEPSEEK_API_KEY",    "endpoint": DEEPSEEK_URL},
         "xai":         {"key_env": "XAI_API_KEY",         "endpoint": XAI_URL},
         "ollama":      {"key_env": None,                  "endpoint": f"{_ollama_host()}/api/chat"},
     }
     result = {}
     for name, info in vendors.items():
-        has_key = bool(os.environ.get(info["key_env"], "")) if info["key_env"] else True
+        has_key = bool(_get_vendor_key(info["key_env"])) if info["key_env"] else True
         result[name] = {"active": has_key, "endpoint": info["endpoint"]}
     result["_compute"] = detect_compute_hardware()
     return result
@@ -577,7 +591,7 @@ def call_anthropic(
         data=payload,
         headers={
             "x-api-key": api_key,
-            "anthropic-version": "2023-06-01",
+            "anthropic-version": "2026-10-21",
             "Content-Type": "application/json",
         },
         method="POST",
@@ -680,8 +694,8 @@ def _call_openai_compatible(
 
     bare_model = model_id.split("/", 1)[-1] if "/" in model_id else model_id
 
-    # Reasoning models (o1, o3, o4 families) require max_completion_tokens and reject temperature
-    if bare_model.startswith(("o1", "o3", "o4")):
+    # Reasoning / GPT-6 models (o1, o3, o4, gpt-6* families) require max_completion_tokens and reject temperature
+    if bare_model.startswith(("o1", "o3", "o4", "gpt-6")):
         body = {
             "model": bare_model,
             "messages": messages,
@@ -899,6 +913,18 @@ def call_model(
     )
 
 
+def _omits_temperature(model_id: str) -> bool:
+    """Return True for frontier/reasoning models that reject sampling params such as temperature."""
+    bare = model_id.split("/", 1)[-1].lower() if "/" in model_id else model_id.lower()
+    if bare.startswith(("o1", "o3", "o4", "gpt-6")):
+        return True
+    if bare.startswith("claude-opus-4-7"):
+        return True
+    if bare.startswith("claude-") and ("-5-" in bare or bare.startswith("claude-5")):
+        return True
+    return False
+
+
 def call_openrouter(
     model_id: str,
     messages: list[dict],
@@ -924,12 +950,14 @@ def call_openrouter(
     if tracker.is_exhausted:
         raise RuntimeError(f"Budget exhausted (${tracker.total_cost:.4f} / ${tracker.budget.max_budget_usd:.2f})")
 
-    payload = json.dumps({
+    body = {
         "model": model_id,
         "messages": messages,
         "max_tokens": max_tokens,
-        "temperature": temperature,
-    }).encode("utf-8")
+    }
+    if not _omits_temperature(model_id):
+        body["temperature"] = temperature
+    payload = json.dumps(body).encode("utf-8")
 
     referer = os.environ.get("FORGE_HTTP_REFERER", "https://github.com/ModernOps888/the-forge")
     req = urllib.request.Request(
