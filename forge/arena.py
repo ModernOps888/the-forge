@@ -131,7 +131,7 @@ def mock_provider(name: str) -> ProviderFn:
     let right: [i64] = {fn_name}({first_param}.slice(mid, {first_param}.len()));
     merge_sorted(left, right)
 }}"""
-            if name.startswith("gpt") or name.startswith("o3"):
+            if name.startswith("gpt"):
                 return f"""{sig} {{
     // gpt: iterative in-place selection sort
     let mut result: [i64] = {first_param};

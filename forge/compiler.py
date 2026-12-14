@@ -15,12 +15,16 @@ Exposes the full Vitalis compiler pipeline:
 from __future__ import annotations
 
 import ast
+import atexit
+import json
 import math
 import os
 import random
 import re
 import subprocess
+import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -33,8 +37,9 @@ _ffi: Optional[object] = None          # vitalis_ffi module
 _ffi_ready: Optional[bool] = None      # None = untested, True/False = result
 _evo_store: dict[str, list[tuple[str, float]]] = {}  # pure-Python evo fallback store
 
-VITALIS_ROOT = Path(os.getenv("VITALIS_ROOT", r"C:\Vitalis-V60"))
-VITALIS_CARGO = VITALIS_ROOT / "Cargo.toml"
+_raw_vitalis_root = os.getenv("VITALIS_ROOT", "").strip()
+VITALIS_ROOT = Path(_raw_vitalis_root) if _raw_vitalis_root else None
+VITALIS_CARGO = (VITALIS_ROOT / "Cargo.toml") if VITALIS_ROOT else None
 
 
 def _ensure_ffi() -> bool:
@@ -62,10 +67,11 @@ def _dll_size_mb() -> int:
                 return p.stat().st_size // 1024 // 1024
         except OSError:
             pass
-    for suffix in ("release", "debug"):
-        p = VITALIS_ROOT / "target" / suffix / "vitalis.dll"
-        if p.exists():
-            return p.stat().st_size // 1024 // 1024
+    if VITALIS_ROOT:
+        for suffix in ("release", "debug"):
+            p = VITALIS_ROOT / "target" / suffix / "vitalis.dll"
+            if p.exists():
+                return p.stat().st_size // 1024 // 1024
     return 0
 
 
@@ -516,8 +522,208 @@ def _py_check(source: str) -> CompilationResult:
     )
 
 
+_SL_SANDBOX_RUNNER = r"""
+import json, sys, time
+
+class _SlList(list):
+    def len(self):
+        return len(self)
+    def get(self, idx):
+        i = int(idx)
+        if 0 <= i < len(self):
+            return self[i]
+        raise IndexError(f"Array index {i} out of bounds (len={len(self)})")
+    def set(self, idx, val):
+        i = int(idx)
+        if 0 <= i < len(self):
+            self[i] = val
+        return self
+    def push(self, val):
+        n = _SlList(self)
+        n.append(val)
+        return n
+    def slice(self, start, end):
+        return _SlList(self[max(0, int(start)):max(0, int(end))])
+    def __repr__(self):
+        return "[" + ", ".join(repr(x) for x in self) + "]"
+
+def _sl_merge_sorted(left, right):
+    res = _SlList()
+    i = j = 0
+    while i < len(left) and j < len(right):
+        if left[i] <= right[j]:
+            res.append(left[i]); i += 1
+        else:
+            res.append(right[j]); j += 1
+    res.extend(left[i:])
+    res.extend(right[j:])
+    return res
+
+def _sl_insertion_sort(arr):
+    res = _SlList(arr)
+    for i in range(1, len(res)):
+        key = res[i]
+        j = i - 1
+        while j >= 0 and res[j] > key:
+            res[j + 1] = res[j]
+            j -= 1
+        res[j + 1] = key
+    return res
+
+def _sl_array_concat(a, b):
+    res = _SlList(a)
+    res.extend(b)
+    return res
+
+while True:
+    _raw_line = sys.stdin.readline()
+    if not _raw_line:
+        break
+    _raw_line = _raw_line.strip()
+    if not _raw_line:
+        continue
+    payload = json.loads(_raw_line)
+    py_src = payload["code"]
+    timeout = float(payload.get("timeout", 5.0))
+    t0 = time.perf_counter()
+    steps = 0
+    max_steps = 250_000
+    deadline = t0 + max(timeout, 0.5)
+
+    def _tick():
+        global steps
+        steps += 1
+        if steps > max_steps or (steps & 1023 == 0 and time.perf_counter() > deadline):
+            raise TimeoutError(f"Execution exceeded time/step limit ({timeout}s)")
+
+    printed = []
+    safe_builtins = {
+        "range": range, "len": len, "min": min, "max": max, "abs": abs,
+        "int": int, "float": float, "str": str, "bool": bool, "list": list,
+        "isinstance": isinstance, "True": True, "False": False, "None": None,
+        "print": lambda *args: printed.append(" ".join(str(a) for a in args)),
+    }
+    env = {
+        "__builtins__": safe_builtins,
+        "_tick": _tick,
+        "_SlList": _SlList,
+        "merge_sorted": _sl_merge_sorted,
+        "insertion_sort": _sl_insertion_sort,
+        "array_concat": _sl_array_concat,
+    }
+    try:
+        code_obj = compile(py_src, "<vitalis_sl>", "exec")
+        exec(code_obj, env, env)
+        if "main" in env and callable(env["main"]):
+            res = env["main"]()
+            out_str = "\n".join(printed + ([str(res)] if res is not None else []))
+        else:
+            out_str = "\n".join(printed) if printed else "OK"
+        sys.stdout.write(json.dumps({"ok": True, "output": out_str.strip()}) + "\n")
+        sys.stdout.flush()
+    except Exception as e:
+        err_kind = "type_check" if isinstance(e, (NameError, TypeError)) else "execute"
+        sys.stdout.write(json.dumps({"ok": False, "gate": err_kind, "error": str(e)}) + "\n")
+        sys.stdout.flush()
+"""
+
+
+_SL_WORKER_LOCK = threading.Lock()
+_SL_WORKER_PROC: subprocess.Popen[str] | None = None
+
+
+def _close_sl_worker() -> None:
+    global _SL_WORKER_PROC
+    proc = _SL_WORKER_PROC
+    _SL_WORKER_PROC = None
+    if proc is not None:
+        try:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=1.0)
+        except Exception:
+            pass
+
+
+atexit.register(_close_sl_worker)
+
+
+def _ensure_sl_worker() -> subprocess.Popen[str]:
+    global _SL_WORKER_PROC
+    if _SL_WORKER_PROC is not None and _SL_WORKER_PROC.poll() is None:
+        return _SL_WORKER_PROC
+    extra: dict[str, Any] = {}
+    if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW"):
+        extra["creationflags"] = subprocess.CREATE_NO_WINDOW
+    _SL_WORKER_PROC = subprocess.Popen(
+        [sys.executable, "-I", "-u", "-c", _SL_SANDBOX_RUNNER],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        **extra,
+    )
+    return _SL_WORKER_PROC
+
+
+def _run_in_sl_worker(py_code: str, timeout: float) -> tuple[bool, dict[str, Any], str]:
+    sub_timeout = max(float(timeout), 0.5) + 2.0
+    req_line = json.dumps({"code": py_code, "timeout": timeout}) + "\n"
+    with _SL_WORKER_LOCK:
+        for attempt in range(2):
+            proc = _ensure_sl_worker()
+            timed_out = threading.Event()
+
+            def _kill_proc() -> None:
+                timed_out.set()
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+
+            timer = threading.Timer(sub_timeout, _kill_proc)
+            timer.daemon = True
+            timer.start()
+            try:
+                assert proc.stdin is not None and proc.stdout is not None
+                proc.stdin.write(req_line)
+                proc.stdin.flush()
+                line = proc.stdout.readline()
+            except (BrokenPipeError, OSError, ValueError) as e:
+                timer.cancel()
+                _close_sl_worker()
+                if attempt == 0 and not timed_out.is_set():
+                    continue
+                return False, {}, f"Sandbox launch error: {e}"
+            finally:
+                timer.cancel()
+
+            if timed_out.is_set():
+                _close_sl_worker()
+                return False, {}, f"Execution timed out after {timeout}s"
+
+            if not line.strip():
+                err_txt = ""
+                try:
+                    if proc.stderr is not None and proc.poll() is not None:
+                        err_txt = proc.stderr.read().strip()
+                except Exception:
+                    pass
+                _close_sl_worker()
+                if attempt == 0 and not err_txt:
+                    continue
+                return False, {}, err_txt[:500] or "Sandbox exited unexpectedly"
+
+            try:
+                return True, json.loads(line), ""
+            except Exception as e:
+                _close_sl_worker()
+                return False, {}, f"Malformed sandbox output: {e}"
+        return False, {}, "Sandbox worker unavailable"
+
+
 def _py_run(source: str, timeout: float = 5.0) -> CompilationResult:
-    """Compile and execute .sl source code in a restricted pure-Python sandbox."""
+    """Compile and execute .sl source code in a bounded isolated Python subprocess."""
     t0 = time.perf_counter()
     safe, violations = validate_safety(source)
     if not safe:
@@ -539,8 +745,8 @@ def _py_run(source: str, timeout: float = 5.0) -> CompilationResult:
         )
 
     try:
-        code_obj = compile(py_code_or_err, "<vitalis_sl>", "exec")
-    except Exception as e:
+        ast.parse(py_code_or_err)
+    except SyntaxError as e:
         return CompilationResult(
             success=False,
             gate_reached=CompilationGate.COMPILE,
@@ -549,69 +755,33 @@ def _py_run(source: str, timeout: float = 5.0) -> CompilationResult:
             warnings=warnings,
         )
 
-    steps = 0
-    max_steps = 250_000
-    deadline = t0 + max(timeout, 0.5)
+    worker_ok, res_data, err_detail = _run_in_sl_worker(py_code_or_err, timeout)
+    ms = (time.perf_counter() - t0) * 1000
+    if not worker_ok:
+        return CompilationResult(
+            success=False,
+            gate_reached=CompilationGate.EXECUTE,
+            error=err_detail,
+            compile_time_ms=ms,
+            warnings=warnings,
+        )
 
-    def _tick() -> None:
-        nonlocal steps
-        steps += 1
-        if steps > max_steps or (steps & 1023 == 0 and time.perf_counter() > deadline):
-            raise TimeoutError(f"Execution exceeded time/step limit ({timeout}s)")
-
-    printed: list[str] = []
-    safe_builtins = {
-        "range": range,
-        "len": len,
-        "min": min,
-        "max": max,
-        "abs": abs,
-        "int": int,
-        "float": float,
-        "str": str,
-        "bool": bool,
-        "list": list,
-        "isinstance": isinstance,
-        "True": True,
-        "False": False,
-        "None": None,
-        "print": lambda *args: printed.append(" ".join(str(a) for a in args)),
-    }
-    env: dict[str, Any] = {
-        "__builtins__": safe_builtins,
-        "_tick": _tick,
-        "_SlList": _SlList,
-        "merge_sorted": _sl_merge_sorted,
-        "insertion_sort": _sl_insertion_sort,
-        "array_concat": _sl_array_concat,
-    }
-
-    try:
-        exec(code_obj, env, env)
-        if "main" in env and callable(env["main"]):
-            res = env["main"]()
-            out_str = "\n".join(printed + ([str(res)] if res is not None else []))
-        else:
-            out_str = "\n".join(printed) if printed else "OK"
-        ms = (time.perf_counter() - t0) * 1000
+    if res_data.get("ok"):
         return CompilationResult(
             success=True,
             gate_reached=CompilationGate.EXECUTE,
-            output=out_str.strip(),
+            output=res_data.get("output", ""),
             compile_time_ms=ms,
             warnings=warnings,
         )
-    except Exception as e:
-        ms = (time.perf_counter() - t0) * 1000
-        err_msg = str(e)
-        gate_err = CompilationGate.TYPE_CHECK if isinstance(e, (NameError, TypeError)) else CompilationGate.EXECUTE
-        return CompilationResult(
-            success=False,
-            gate_reached=gate_err,
-            error=err_msg,
-            compile_time_ms=ms,
-            warnings=warnings,
-        )
+    gate_err = CompilationGate.TYPE_CHECK if res_data.get("gate") == "type_check" else CompilationGate.EXECUTE
+    return CompilationResult(
+        success=False,
+        gate_reached=gate_err,
+        error=res_data.get("error", "Unknown execution error"),
+        compile_time_ms=ms,
+        warnings=warnings,
+    )
 
 
 def _py_bench(source: str, runs: int, tpr: float) -> list[float]:
@@ -706,7 +876,7 @@ def _ffi_bench(source: str, runs: int, timeout_per_run: float) -> list[float]:
 # ── CLI Fallback (~400ms) & Pure-Python Fallback ──────────────────────────────
 
 def _vtc(cmd: str, sl_path: Path, timeout: float) -> tuple[int, str, str]:
-    if not VITALIS_CARGO.exists():
+    if not VITALIS_CARGO or not VITALIS_CARGO.exists():
         return -1, "", "vitalis_cargo_missing"
     try:
         r = subprocess.run(
@@ -728,7 +898,7 @@ def _tmp_sl(source: str) -> Path:
 
 
 def _cli_run(source: str, timeout: float) -> CompilationResult:
-    if not VITALIS_CARGO.exists():
+    if not VITALIS_CARGO or not VITALIS_CARGO.exists():
         return _py_run(source, timeout)
     f = _tmp_sl(source)
     try:
@@ -748,7 +918,7 @@ def _cli_run(source: str, timeout: float) -> CompilationResult:
 
 
 def _cli_bench(source: str, runs: int, tpr: float) -> list[float]:
-    if not VITALIS_CARGO.exists():
+    if not VITALIS_CARGO or not VITALIS_CARGO.exists():
         return _py_bench(source, runs, tpr)
     f = _tmp_sl(source)
     times = []
@@ -790,7 +960,7 @@ def type_check(source_code: str) -> CompilationResult:
     """Run the Vitalis type-checker only (no JIT, no execution)."""
     if _ensure_ffi():
         return _ffi_check(source_code)
-    if not VITALIS_CARGO.exists():
+    if not VITALIS_CARGO or not VITALIS_CARGO.exists():
         return _py_check(source_code)
     f = _tmp_sl(source_code)
     try:
@@ -811,7 +981,7 @@ def lex(source_code: str) -> CompilationResult:
     """Lex source code — returns token stream."""
     if _ensure_ffi():
         return _ffi_lex(source_code)
-    if not VITALIS_CARGO.exists():
+    if not VITALIS_CARGO or not VITALIS_CARGO.exists():
         return _py_lex(source_code)
     f = _tmp_sl(source_code)
     try:
@@ -881,9 +1051,9 @@ def vitalis_version() -> str:
     """Return the loaded Vitalis version string."""
     if _ensure_ffi():
         return _ffi.version()
-    if VITALIS_CARGO.exists():
-        return "v60 (CLI mode)"
-    return "v60-py (Python fallback)"
+    if VITALIS_CARGO and VITALIS_CARGO.exists():
+        return "v1333 (CLI mode)"
+    return "v1333-py (Python fallback)"
 
 
 # ── Native Vitalis Evolution Engine ──────────────────────────────────────────

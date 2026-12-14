@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -220,6 +221,30 @@ class PolicyEngine:
     }
     _AST_NETWORK_BARE = {"urlopen", "HTTPConnection", "HTTPSConnection"}
 
+    # Dedicated shell / PowerShell denylist patterns so non-Python commands
+    # never fail-open when Python ast.parse raises SyntaxError.
+    _SHELL_FILE_RE = re.compile(
+        r"(?i)(?:\b(?:remove-item|clear-content|set-content|out-file|add-content|"
+        r"new-item|copy-item|move-item|rename-item|format-volume|rmdir|del|erase)\b"
+        r"|\brm\s+-[a-z]*[rf]|\[system\.io\.file\]::|>>|(?<![-=])>(?![=>]))"
+    )
+    _SHELL_FILE_STRICT_RE = re.compile(
+        r"(?i)(?:\b(?:remove-item|clear-content|set-content|out-file|add-content|"
+        r"format-volume)\b|\brm\s+-[a-z]*[rf]|\[system\.io\.file\]::)"
+    )
+    _SHELL_NET_RE = re.compile(
+        r"(?i)(?:\b(?:invoke-webrequest|invoke-restmethod|iwr|irm|curl|wget|"
+        r"start-bitstransfer|test-netconnection|ncat|ssh|scp)\b|"
+        r"net\.webclient|system\.net\.)"
+    )
+    _SHELL_PROC_RE = re.compile(
+        r"(?i)(?:\b(?:invoke-expression|iex|start-process|saps|invoke-command|icm|"
+        r"add-type|wscript|cscript|mshta|rundll32|regsvr32|schtasks|whoami)\b|"
+        r"-(?:encodedcommand|enc)\b|\bcmd(?:\.exe)?\s+/c|\b(?:powershell|pwsh)(?:\.exe)?\b|"
+        r"\breg\s+(?:add|delete|save|export)\b|\bnet\s+(?:user|localgroup)\b|"
+        r"\[reflection\.assembly\]|frombase64string|\|\s*iex\b|&\s*\()"
+    )
+
     def __init__(self, policies: list[Policy] | None = None):
         self.policies = policies or list(DEFAULT_POLICIES)
 
@@ -295,21 +320,64 @@ class PolicyEngine:
                     return True
         return False
 
+    def check_patch(self, baseline_source: str, patched_source: str) -> list[dict]:
+        """Verify that a Python self-improve patch does not introduce new blocked APIs."""
+        baseline_calls = self._ast_call_names(baseline_source) or set()
+        patched_calls = self._ast_call_names(patched_source)
+        if patched_calls is None:
+            return [{
+                "policy": "type_safety",
+                "action": "block",
+                "description": "Patched code failed Python AST parsing",
+            }]
+        new_calls = patched_calls - baseline_calls
+        violations = []
+        if new_calls:
+            if self._matches_any(new_calls, self._AST_FILE_CALLS, self._AST_FILE_BARE):
+                violations.append({
+                    "policy": "no_file_ops",
+                    "action": "block",
+                    "description": f"Patch introduces blocked file operation(s): {sorted(new_calls)}",
+                })
+            if self._matches_any(new_calls, self._AST_NETWORK_CALLS, self._AST_NETWORK_BARE):
+                violations.append({
+                    "policy": "no_network",
+                    "action": "block",
+                    "description": f"Patch introduces blocked network operation(s): {sorted(new_calls)}",
+                })
+            if self._matches_any(new_calls, self._AST_PROCESS_CALLS, self._AST_PROCESS_BARE):
+                violations.append({
+                    "policy": "no_process_exec",
+                    "action": "block",
+                    "description": f"Patch introduces blocked process/eval operation(s): {sorted(new_calls)}",
+                })
+        return violations
+
     def _evaluate(self, policy: Policy, context: dict) -> bool:
         """Check if a policy is violated. Returns True if violated."""
         source = context.get("source_code", "")
-        call_names = self._ast_call_names(source) if source else set()
+        lang = str(context.get("language", "")).strip().lower()
+        is_shell = lang in ("powershell", "shell", "bash", "sh", "cmd")
+        call_names = None if is_shell else (self._ast_call_names(source) if source else set())
 
         if policy.check == "capability_gate_file":
             if call_names is not None and self._matches_any(call_names, self._AST_FILE_CALLS, self._AST_FILE_BARE):
+                return True
+            if is_shell and self._SHELL_FILE_RE.search(source):
+                return True
+            if call_names is None and not is_shell and self._SHELL_FILE_STRICT_RE.search(source):
                 return True
             return any(p in source for p in ("file_write", "file_delete", "file_append", "std::fs::"))
         if policy.check == "capability_gate_network":
             if call_names is not None and self._matches_any(call_names, self._AST_NETWORK_CALLS, self._AST_NETWORK_BARE):
                 return True
+            if (is_shell or call_names is None) and self._SHELL_NET_RE.search(source):
+                return True
             return any(p in source for p in ("http_get", "http_post", "tcp_connect", "std::net::"))
         if policy.check == "capability_gate_process":
             if call_names is not None and self._matches_any(call_names, self._AST_PROCESS_CALLS, self._AST_PROCESS_BARE):
+                return True
+            if (is_shell or call_names is None) and self._SHELL_PROC_RE.search(source):
                 return True
             return any(p in source for p in ("process_exec", "dlopen", "std::process::Command"))
         if policy.check == "budget_check":

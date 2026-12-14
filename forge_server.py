@@ -18,12 +18,15 @@ Endpoints:
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import os
 import re
 import secrets
+import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -90,7 +93,86 @@ MEMORY = get_memory()  # Three-tier memory: working + episodic + semantic skills
 MAX_MODELS_PER_REQUEST = 8
 LOOPBACK_IPS = ("127.0.0.1", "::1", "localhost")
 FORGE_ALLOW_SHELL_EXEC = os.environ.get("FORGE_ALLOW_SHELL_EXEC", "false").strip().lower() in ("1", "true", "yes")
+FORGE_ALLOW_SELF_IMPROVE = os.environ.get("FORGE_ALLOW_SELF_IMPROVE", "false").strip().lower() in ("1", "true", "yes")
+FORGE_ENABLE_URL_FETCH = os.environ.get("FORGE_ENABLE_URL_FETCH", "false").strip().lower() in ("1", "true", "yes")
+MAX_URLS_PER_MESSAGE = 3
+MAX_URL_RESPONSE_BYTES = 262_144  # 256 KB
+_SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9._-]+$")
 _SENSITIVE_PATH_PATTERNS = (".env", ".forge_key", ".pem", ".key", "id_rsa", "id_ed25519", ".ssh", ".aws/credentials", ".git/config", ".npmrc", ".pypirc")
+
+
+def _sanitize_identifier(raw: str, field_name: str, allow_empty: bool = False, default: str = "unknown") -> str:
+    """Validate identifier values used in filenames/paths against ^[a-zA-Z0-9._-]+$."""
+    val = (raw or "").strip()
+    if not val:
+        if allow_empty:
+            return default
+        raise ValueError(f"Invalid {field_name}: must not be empty")
+    if ".." in val or not _SAFE_ID_RE.fullmatch(val):
+        raise ValueError(f"Invalid {field_name}: must match ^[a-zA-Z0-9._-]+$ without '..'")
+    return val
+
+
+def _safe_child_path(base_dir: Path, filename: str) -> Path:
+    """Ensure resolved target path remains strictly contained inside base_dir."""
+    base_resolved = base_dir.resolve()
+    target_resolved = (base_resolved / filename).resolve()
+    target_resolved.relative_to(base_resolved)
+    return target_resolved
+
+
+def _is_safe_public_url(raw_url: str) -> bool:
+    """Validate external URL against SSRF (blocks private, loopback, link-local, credential URLs)."""
+    try:
+        parsed = urlparse(raw_url)
+    except Exception:
+        return False
+    if parsed.scheme not in ("http", "https"):
+        return False
+    if parsed.username or parsed.password:
+        return False
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if not host or host in ("localhost", "ip6-localhost") or host.endswith((".local", ".internal")):
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+        return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified)
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+    except Exception:
+        return False
+    if not infos:
+        return False
+    for info in infos:
+        addr_str = info[4][0].split("%")[0]
+        try:
+            ip = ipaddress.ip_address(addr_str)
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+                return False
+        except ValueError:
+            return False
+    return True
+
+
+def _copy_to_clipboard(text: str) -> bool:
+    """Copy text to OS clipboard safely across Windows, macOS, and Linux."""
+    data = text.encode("utf-8")
+    if os.name == "nt":
+        subprocess.run(
+            ["powershell", "-NoProfile", "-Command", "Set-Clipboard", "-Value", "$input"],
+            input=data, timeout=5, check=False,
+        )
+        return True
+    if sys.platform == "darwin" and shutil.which("pbcopy"):
+        subprocess.run(["pbcopy"], input=data, timeout=5, check=False)
+        return True
+    for cmd in (["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]):
+        if shutil.which(cmd[0]):
+            subprocess.run(cmd, input=data, timeout=5, check=False)
+            return True
+    return False
 
 
 def _load_or_create_api_key() -> str:
@@ -100,12 +182,22 @@ def _load_or_create_api_key() -> str:
         return env_key
     key_file = PROJECT_ROOT / ".forge_key"
     if key_file.exists():
+        if os.name != "nt":
+            try:
+                os.chmod(key_file, 0o600)
+            except Exception:
+                pass
         existing = key_file.read_text(encoding="utf-8").strip()
         if existing:
             return existing
     generated = secrets.token_hex(24)
     try:
-        key_file.write_text(generated, encoding="utf-8")
+        if os.name != "nt":
+            fd = os.open(str(key_file), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(generated)
+        else:
+            key_file.write_text(generated, encoding="utf-8")
     except Exception:
         pass
     return generated
@@ -146,7 +238,22 @@ class ForgeHandler(SimpleHTTPRequestHandler):
     """Serve dashboard + API endpoints."""
 
     def __init__(self, *args, **kwargs):
+        self._last_status = 200
         super().__init__(*args, directory=str(DASHBOARD_DIR), **kwargs)
+
+    def send_response(self, code, message=None):
+        self._last_status = int(code)
+        super().send_response(code, message)
+
+    def end_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://localhost:11434 http://127.0.0.1:11434; frame-ancestors 'none'",
+        )
+        super().end_headers()
 
     def log_request_custom(self, path: str, status: int, duration_ms: float):
         log.info("%-6s %-40s %d  %.1fms", self.command, path, status, duration_ms)
@@ -161,6 +268,25 @@ class ForgeHandler(SimpleHTTPRequestHandler):
     def _client_is_loopback(self) -> bool:
         return self.client_address[0] in ("127.0.0.1", "::1")
 
+    def _allowed_server_origins(self) -> set[str]:
+        """Exact origins matching this server's bound port and host."""
+        port = self.server.server_address[1]
+        origins = {
+            f"http://127.0.0.1:{port}",
+            f"https://127.0.0.1:{port}",
+            f"http://localhost:{port}",
+            f"https://localhost:{port}",
+        }
+        host_hdr = (self.headers.get("Host") or "").strip().lower()
+        if host_hdr and (host_hdr.endswith(f":{port}") or port in (80, 443)):
+            if host_hdr.split(":")[0] in ("127.0.0.1", "localhost", "[::1]"):
+                origins.add(f"http://{host_hdr}")
+                origins.add(f"https://{host_hdr}")
+        return origins
+
+    def _is_exact_server_origin(self, origin: str) -> bool:
+        return origin.strip().lower() in self._allowed_server_origins()
+
     def _check_auth(self) -> bool:
         """Require the Forge API key on every request that isn't explicitly public."""
         provided = self.headers.get("X-Forge-Key", "").strip()
@@ -172,6 +298,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         t0 = time.monotonic()
+        self._last_status = 200
         path = urlparse(self.path).path
         if path.startswith("/api/"):
             if path not in self._PUBLIC_GET_PATHS and not self._check_auth():
@@ -183,10 +310,11 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             if path == "/":
                 self.path = "/index.html"
             super().do_GET()
-        self.log_request_custom(path, 200, (time.monotonic() - t0) * 1000)
+        self.log_request_custom(path, getattr(self, "_last_status", 200), (time.monotonic() - t0) * 1000)
 
     def do_POST(self):
         t0 = time.monotonic()
+        self._last_status = 200
         path = urlparse(self.path).path
         if path.startswith("/api/"):
             if not self._check_auth():
@@ -195,17 +323,30 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                 self._handle_api_post(path)
         else:
             self.send_error(404)
-        self.log_request_custom(path, 200, (time.monotonic() - t0) * 1000)
+        self.log_request_custom(path, getattr(self, "_last_status", 200), (time.monotonic() - t0) * 1000)
 
     # ── GET APIs ──────────────────────────────────────────────────────────
 
     def _handle_api_get(self, path: str):
         try:
             if path == "/api/auth-bootstrap":
-                # Same-machine only: lets the locally-served dashboard fetch its own
-                # API key on load without hardcoding it in a static JS file.
+                # Same-origin loopback only: requires Sec-Fetch-Site: same-origin or exact server Origin
                 if not self._client_is_loopback():
                     return self._json_response({"error": "Forbidden"}, 403)
+                sec_fetch = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+                origin = (self.headers.get("Origin") or "").strip()
+                referer = (self.headers.get("Referer") or "").strip()
+                if sec_fetch and sec_fetch != "same-origin":
+                    return self._json_response({"error": "Forbidden"}, 403)
+                if origin and not self._is_exact_server_origin(origin):
+                    return self._json_response({"error": "Forbidden"}, 403)
+                if referer:
+                    ref_parsed = urlparse(referer)
+                    ref_origin = f"{ref_parsed.scheme}://{ref_parsed.netloc}"
+                    if not self._is_exact_server_origin(ref_origin):
+                        return self._json_response({"error": "Forbidden"}, 403)
+                if sec_fetch != "same-origin" and not (origin and self._is_exact_server_origin(origin)):
+                    return self._json_response({"error": "Forbidden: same-origin header required"}, 403)
                 return self._json_response({"key": API_KEY})
 
             if path == "/api/health":
@@ -431,6 +572,12 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             3. Auto-backup before every write
             4. Hot-swap only when patching self
         """
+        if not FORGE_ALLOW_SELF_IMPROVE:
+            return self._json_response(
+                {"error": "Self-improvement is disabled (set FORGE_ALLOW_SELF_IMPROVE=true to enable)"},
+                403,
+            )
+
         instruction = body.get("instruction")
         model = body.get("model", "claude")
         target_file = body.get("file", str(Path(__file__)))
@@ -615,6 +762,16 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                     return self._json_response({
                         "error": f"Rejected: fitness gate could not evaluate patch ({e})",
                     }, 400)
+
+            # ── PolicyEngine gate (block dangerous newly introduced APIs) ──
+            if target_path.suffix == ".py":
+                policy_violations = get_policy_engine().check_patch(current_code, patched_code)
+                blocking = [v for v in policy_violations if v.get("action") == "block"]
+                if blocking:
+                    return self._json_response({
+                        "error": f"Rejected by PolicyEngine: {blocking[0]['description']}",
+                        "violations": blocking,
+                    }, 403)
             
             # ── Backup + Overwrite ──
             backup_path = target_path.with_suffix(target_path.suffix + ".bak")
@@ -841,10 +998,13 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         """
         import subprocess
         
-        payload_type = body.get("type", "unknown")
-        title       = body.get("title", "Untitled")
-        content     = body.get("content", {})
-        source_model = body.get("model", "")
+        try:
+            payload_type = _sanitize_identifier(str(body.get("type", "unknown")), "type", default="unknown")
+            source_model = _sanitize_identifier(str(body.get("model", "")), "model", allow_empty=True, default="unknown")
+        except ValueError as ve:
+            return self._json_response({"error": str(ve)}, 400)
+        title = str(body.get("title", "Untitled"))
+        content = body.get("content", {})
 
         # Build Markdown for clipboard
         md = f"**[FORGE NATIVE EXPORT: {payload_type.upper()}]**\n\n"
@@ -868,7 +1028,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             from pathlib import Path
 
             ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-            safe_title = "".join([c if c.isalnum() else "_" for c in title[:30]])
+            safe_title = "".join([c if c.isalnum() else "_" for c in title[:30]]) or "export"
             fname = f"{ts}_{payload_type}_{source_model}_{safe_title}.json"
             ide_payload = {
                 "exported_at": datetime.now().isoformat(),
@@ -887,33 +1047,30 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                     if target == "antigravity":
                         inbox_dir = Path.home() / ".gemini" / "antigravity" / "brain" / "forge-inbox"
                         inbox_dir.mkdir(parents=True, exist_ok=True)
-                        (inbox_dir / fname).write_text(ide_json, encoding="utf-8")
+                        _safe_child_path(inbox_dir, fname).write_text(ide_json, encoding="utf-8")
                         delivered.append("antigravity")
 
                     elif target == "vscode":
                         vsc_dir = Path.cwd() / ".vscode"
                         vsc_dir.mkdir(parents=True, exist_ok=True)
-                        (vsc_dir / "forge-export.json").write_text(ide_json, encoding="utf-8")
+                        _safe_child_path(vsc_dir, "forge-export.json").write_text(ide_json, encoding="utf-8")
                         delivered.append("vscode")
 
                     elif target == "cursor":
                         cur_dir = Path.cwd() / ".cursor" / "forge-context"
                         cur_dir.mkdir(parents=True, exist_ok=True)
-                        (cur_dir / fname).write_text(ide_json, encoding="utf-8")
+                        _safe_child_path(cur_dir, fname).write_text(ide_json, encoding="utf-8")
                         delivered.append("cursor")
 
                     elif target == "windsurf":
                         ws_dir = Path.cwd() / ".windsurf" / "forge-context"
                         ws_dir.mkdir(parents=True, exist_ok=True)
-                        (ws_dir / fname).write_text(ide_json, encoding="utf-8")
+                        _safe_child_path(ws_dir, fname).write_text(ide_json, encoding="utf-8")
                         delivered.append("windsurf")
 
                     elif target == "clipboard":
-                        subprocess.run(
-                            ["powershell", "-command", "Set-Clipboard", "-Value", "$input"],
-                            input=md.encode('utf-8'), timeout=5,
-                        )
-                        delivered.append("clipboard")
+                        if _copy_to_clipboard(md):
+                            delivered.append("clipboard")
 
                 except Exception as e:
                     print(f"  [Export] Target '{target}' failed: {e}")
@@ -946,8 +1103,15 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                 return self._json_response({"error": f"Path not found: {target}"}, 404)
 
             if action == "explorer":
-                # Open Windows File Explorer focusing the directory or file
-                os.startfile(target_path if target_path.is_dir() else target_path.parent)
+                folder = target_path if target_path.is_dir() else target_path.parent
+                if os.name == "nt":
+                    os.startfile(folder)
+                elif sys.platform == "darwin":
+                    subprocess.run(["open", str(folder)], shell=False, check=False)
+                elif shutil.which("xdg-open"):
+                    subprocess.run(["xdg-open", str(folder)], shell=False, check=False)
+                else:
+                    return self._json_response({"error": "No file manager opener available on this OS"}, 501)
 
             elif action == "ide":
                 # Open in Visual Studio Code — argv list, no shell, no string interpolation
@@ -956,9 +1120,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             elif action == "terminal":
                 if not FORGE_ALLOW_SHELL_EXEC:
                     return self._json_response({"error": "Terminal execution is disabled (set FORGE_ALLOW_SHELL_EXEC=true)"}, 403)
-                # Open an unattached PowerShell window in the target's directory.
-                # No shell=True, no string-built command — args are passed as discrete argv
-                # entries so nothing in `target` can break out into a second command.
+                # Open an unattached terminal/shell in the target's directory.
                 creationflags = subprocess.CREATE_NEW_CONSOLE if os.name == "nt" else 0
                 if target_path.is_file():
                     subprocess.Popen(
@@ -966,12 +1128,18 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                         cwd=str(target_path.parent),
                         creationflags=creationflags,
                     )
-                else:
+                elif os.name == "nt":
                     subprocess.Popen(
                         ["powershell", "-NoExit"],
                         cwd=str(target_path),
                         creationflags=creationflags,
                     )
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", "-a", "Terminal", str(target_path)])
+                elif shutil.which("x-terminal-emulator"):
+                    subprocess.Popen(["x-terminal-emulator"], cwd=str(target_path))
+                else:
+                    return self._json_response({"error": "No terminal launcher available on this OS"}, 501)
 
             else:
                 return self._json_response({"error": "unknown action"}, 400)
@@ -1098,37 +1266,44 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         self._json_response(sys_data)
 
     def _inject_url_context(self, message: str) -> str:
-        """Finds URLs in the message, scrapes them, and appends the text as context."""
+        """Finds public URLs in the message, scrapes them if FORGE_ENABLE_URL_FETCH=true, and appends context."""
+        if not FORGE_ENABLE_URL_FETCH:
+            return message
+
         import re
         import urllib.request
 
         # Match explicit http(s) URLs only (avoids false positives on dotted identifiers like math.sin)
         raw_urls = re.findall(r'https?://[^\s<>"]+', message)
         
-        urls = set()
+        urls = []
+        seen = set()
         for u in raw_urls:
             u = u.rstrip('.,!?;:)')
-            # Filter common abbreviations that look like domains
             if u.lower() in ('e.g.', 'i.e.', 'etc.', 'vs.', 'py.', 'js.', 'ts.', 'com.', 'uk.'):
                 continue
-            urls.add(u)
+            if u in seen or not _is_safe_public_url(u):
+                continue
+            seen.add(u)
+            urls.append(u)
+            if len(urls) >= MAX_URLS_PER_MESSAGE:
+                break
 
         if not urls:
             return message
             
         context = ""
         for url in urls:
-            target_url = url if url.startswith("http") else f"https://{url}"
-            # Use Jina Reader API for flawless Markdown rendering, JS execution, and ad-stripping
-            jina_endpoint = f"https://r.jina.ai/{target_url}"
+            # Use Jina Reader API for Markdown rendering and ad-stripping
+            jina_endpoint = f"https://r.jina.ai/{url}"
             try:
                 req = urllib.request.Request(
                     jina_endpoint, 
-                    headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 'Accept': 'text/event-stream'}
+                    headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 'Accept': 'text/plain, text/markdown'}
                 )
                 with urllib.request.urlopen(req, timeout=15) as response:
-                    text = response.read().decode('utf-8')
-                    # Keep it bounded (e.g. max 25,000 chars for clean markdown)
+                    raw_bytes = response.read(MAX_URL_RESPONSE_BYTES)
+                    text = raw_bytes.decode('utf-8', errors='replace')
                     if len(text) > 25000:
                         text = text[:25000] + "\n... (truncated for context limits)"
                     context += f"\n\n=== Content from {url} ===\n{text}\n"
@@ -1272,7 +1447,10 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         import re
         import json
 
-        model = body.get("model", "claude")
+        try:
+            model = _sanitize_identifier(str(body.get("model", "claude")), "model", default="claude")
+        except ValueError as ve:
+            return self._json_response({"error": str(ve)}, 400)
         raw_message = body.get("message", "")
         session = body.get("session_id", "cowork_session")
         
@@ -1359,11 +1537,10 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                             "title": "Direct Message from Forge Agent",
                             "content": {"response": ag_payload}
                         }
-                        (inbox_dir / fname).write_text(json.dumps(payload, indent=2), encoding="utf-8")
+                        _safe_child_path(inbox_dir, fname).write_text(json.dumps(payload, indent=2), encoding="utf-8")
                         
                         # --- EXPLICIT CLIPBOARD SYNC FOR IDE PASTING ---
-                        import subprocess
-                        subprocess.run(["powershell", "-command", "Set-Clipboard", "-Value", "$input"], input=ag_payload.encode('utf-8'))
+                        _copy_to_clipboard(ag_payload)
 
                         # --- NATIVE IDE UX INJECTION (opt-in only: FORGE_ALLOW_SHELL_EXEC) ---
                         # Focuses a window by title match and sends keystrokes — disabled by
@@ -1406,10 +1583,15 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                         continue
 
                     policy = get_policy_engine()
-                    violations = policy.check_all({"source_code": cmd})
+                    violations = policy.check_all({"source_code": cmd, "language": "powershell"})
                     if any(v["action"] == "block" for v in violations):
                         stream_chunk({"type": "step", "msg": "Command blocked by policy engine."})
                         messages.append({"role": "user", "content": f"[ERROR: Command blocked by policy: {violations[0].get('description', 'policy violation')}]"})
+                        continue
+
+                    if os.name != "nt":
+                        stream_chunk({"type": "step", "msg": "PowerShell execution is only supported on Windows hosts."})
+                        messages.append({"role": "user", "content": "[ERROR: PowerShell execution is unavailable on non-Windows host.]"})
                         continue
 
                     stream_chunk({"type": "execute", "cmd": cmd})
@@ -2022,17 +2204,16 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
         self._cors()
         self.end_headers()
         self.wfile.write(body)
 
     def _cors(self):
-        """CORS headers — locked to localhost; unknown origins get no ACAO (browser blocks read)."""
-        origin = self.headers.get("Origin", "")
-        if origin and re.match(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$", origin):
+        """CORS headers — locked strictly to exact server origin."""
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin and self._is_exact_server_origin(origin):
             self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Forge-Key, Authorization")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 

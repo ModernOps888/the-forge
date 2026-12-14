@@ -27,7 +27,7 @@ class Provider(str, Enum):
 
     @classmethod
     def from_name(cls, name: str) -> "Provider":
-        """Map any provider alias (e.g. 'claude-fable', 'gpt-mini', 'o3-mini', 'deepseek-r1') to a Provider enum."""
+        """Map any provider alias (e.g. 'claude-fable', 'gpt-mini', 'gemini-neon', 'deepseek') to a Provider enum."""
         n = (name or "").lower()
         for p in cls:
             if n == p.value:

@@ -39,15 +39,17 @@ import sys
 
 def _find_dll():
     """Find vitalis.dll — checks VITALIS_ROOT env var first, then known build paths."""
-    vitalis_root = os.environ.get("VITALIS_ROOT", r"C:\Vitalis-V60")
-    candidates = [
-        # Primary: known Vitalis build location
-        os.path.join(vitalis_root, "target", "debug", "vitalis.dll"),
-        os.path.join(vitalis_root, "target", "release", "vitalis.dll"),
-        # Legacy paths from original vitalis.py
+    vitalis_root = os.environ.get("VITALIS_ROOT", "").strip()
+    candidates = []
+    if vitalis_root:
+        candidates.extend([
+            os.path.join(vitalis_root, "target", "debug", "vitalis.dll"),
+            os.path.join(vitalis_root, "target", "release", "vitalis.dll"),
+        ])
+    candidates.extend([
         os.path.join(os.path.dirname(__file__), "vitalis.dll"),
         "vitalis.dll",
-    ]
+    ])
     # Also check via env var
     env_path = os.environ.get("VITALIS_LIB_PATH") or os.environ.get("SLANG_LIB_PATH")
     if env_path:

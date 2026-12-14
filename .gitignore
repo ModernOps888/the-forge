@@ -22,11 +22,6 @@ memory/*.json
 # Backup files
 *.bak
 
-# Batman mask (generated files)
-batman_mask*
-repair_mask.py
-preview_mask.py
-
 # OS
 Thumbs.db
 .DS_Store

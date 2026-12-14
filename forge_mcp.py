@@ -27,7 +27,7 @@ Usage (add to Cursor / VS Code MCP config):
         "args": ["forge_mcp.py"],
         "env": {
           "OPENROUTER_API_KEY": "sk-or-v1-...",
-          "VITALIS_ROOT": "C:/Vitalis-V60"
+          "VITALIS_ROOT": "/path/to/vitalis"
         }
       }
     }
@@ -649,7 +649,7 @@ def handle_request(req: dict) -> dict | None:
             "result": {
                 "protocolVersion": "2025-11-25",
                 "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "the-forge", "version": "2.5.0"},
+                "serverInfo": {"name": "the-forge", "version": "2.6.0"},
             },
         }
 

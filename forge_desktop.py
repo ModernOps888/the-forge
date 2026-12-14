@@ -38,12 +38,21 @@ def detect_running_ides() -> list[str]:
     found = []
     try:
         import subprocess
-        out = subprocess.check_output(
-            ["tasklist", "/fo", "csv", "/nh"], shell=False, text=True, timeout=3
-        )
-        for proc_name, ide_name in IDE_PROCESSES.items():
-            if proc_name.lower() in out.lower():
-                found.append(ide_name)
+        if os.name == "nt":
+            out = subprocess.check_output(
+                ["tasklist", "/fo", "csv", "/nh"], shell=False, text=True, timeout=3
+            )
+            for proc_name, ide_name in IDE_PROCESSES.items():
+                if proc_name.lower() in out.lower():
+                    found.append(ide_name)
+        else:
+            out = subprocess.check_output(
+                ["ps", "-eo", "comm"], shell=False, text=True, timeout=3
+            )
+            posix_ides = {"code": "VS Code", "cursor": "Cursor", "windsurf": "Windsurf"}
+            for proc_name, ide_name in posix_ides.items():
+                if proc_name in out.lower():
+                    found.append(ide_name)
     except Exception:
         pass
     return found
@@ -294,7 +303,12 @@ def create_tray_icon():
     icon_image = make_icon()
 
     def open_dashboard(icon, item):
-        os.startfile(f"{FORGE_API}/")
+        url = f"{FORGE_API}/"
+        if os.name == "nt":
+            os.startfile(url)
+        else:
+            import webbrowser
+            webbrowser.open(url)
 
     def do_quick_chat(icon, item):
         """Open a simple input dialog for quick chat."""

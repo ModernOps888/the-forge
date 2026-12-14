@@ -267,7 +267,7 @@ submission_id: abc12345
 └─────────────────────────────────────────────────────────┘
 ```
 
-**Prerequisites:** Python 3.12+, Rust nightly, Vitalis built at `C:\Vitalis-V60`
+**Prerequisites:** Python 3.12+, Rust nightly, optional Vitalis checkout (`<path-to-vitalis>`) or bundled pure-Python `.sl` fallback
 
 ---
 

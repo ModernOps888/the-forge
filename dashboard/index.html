@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>The Forge — Agentic Code Evolution Platform</title>
 <meta name="description" content="The Forge: next-gen multi-agent orchestration, code evolution, A2A protocols, and real-time observability powered by Vitalis JIT + Ollama + OpenRouter">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -719,19 +718,28 @@ fn main() -> i64 {
           <textarea id="evolveInstruction" placeholder="Describe the improvement... e.g. 'Add a /api/ping endpoint that returns {ping: pong}'" style="width:100%;min-height:80px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 18px;color:var(--tx);font-family:'Inter',sans-serif;font-size:13px;resize:vertical;outline:none;transition:border-color 0.3s;" onfocus="this.style.borderColor='var(--or)'" onblur="this.style.borderColor='var(--border)'"></textarea>
           <div style="display:flex;gap:10px;align-items:center;">
             <select id="evolveModel" style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 14px;color:var(--tx);font-size:11px;outline:none;cursor:pointer;">
-              <option value="claude-fable">Claude Fable 5.1 ⭐ Elite</option>
-              <option value="claude-mythos">Claude Mythos 5 (Elite)</option>
+              <option value="claude-fable">Claude Fable 5.2 ⭐ Elite</option>
+              <option value="claude-mythos">Claude Mythos 5.2 (Elite)</option>
               <option value="claude-opus">Claude Opus 5.5 (Elite)</option>
               <option value="claude">Claude Sonnet 5.5 (Premium)</option>
-              <option value="gpt">GPT-6 Astra (Elite)</option>
-              <option value="gpt-sol">GPT-6.1 Sol (Premium)</option>
-              <option value="gemini">Gemini 4 Argon (Elite)</option>
+              <option value="claude-haiku">Claude Haiku 5.5 (Fast)</option>
+              <option value="gpt">GPT-6.3 Astra (Elite)</option>
+              <option value="gpt-astra">GPT-6.2 Astra (Elite)</option>
+              <option value="gpt-sol">GPT-6.2 Sol (Premium)</option>
+              <option value="gpt-mini">GPT-6.1 Terra (Balanced)</option>
+              <option value="gpt-nano">GPT-6 Luna (Economy)</option>
+              <option value="gemini">Gemini 4 Carbon (Elite)</option>
+              <option value="gemini-neon">Gemini 4 Neon (Premium)</option>
+              <option value="gemini-h2">Gemini 4 Hydrogen (Fast)</option>
               <option value="gemini-lite">Gemini 3.8 Flash (Economy)</option>
               <option value="grok">Grok 4.7 (Premium)</option>
-              <option value="deepseek-r1">DeepSeek R1 (Reasoning)</option>
-              <option value="deepseek">DeepSeek (Economy)</option>
-              <option value="o3-mini">o3-mini (Reasoning)</option>
+              <option value="deepseek">DeepSeek V4 Pro (Frontier)</option>
+              <option value="llama-4">Llama 4 Maverick (Open)</option>
               <option value="qwen-local">Qwen Local (Free)</option>
+              <option value="llama-local">Llama Local (Free)</option>
+              <option value="codellama">CodeLlama Local (Free)</option>
+              <option value="mistral-local">Mistral Local (Free)</option>
+              <option value="phi-local">Phi Local (Free)</option>
             </select>
             <select id="evolveTarget" style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 14px;color:var(--tx);font-size:11px;outline:none;cursor:pointer;flex:1;">
               <option value="">forge_server.py (self)</option>
@@ -839,7 +847,7 @@ const API = '';
 let selectedModel = 'gemini';
 let models = [];
 let sessionId = 'sess_' + Date.now();
-const COLORS = {'claude-fable':'#fbbf24','claude-mythos':'#ec4899','claude-opus':'#f59e0b',claude:'#f97316','claude-haiku':'#fb923c',gpt:'#06b6d4','gpt-sol':'#0284c7','gpt-mini':'#0ea5e9',gemini:'#8b5cf6','gemini-pro':'#7c3aed','gemini-lite':'#a78bfa',grok:'#e11d48',deepseek:'#22c55e','deepseek-r1':'#14b8a6',o3:'#059669','o3-mini':'#10b981','llama-3.3':'#6366f1','qwen-local':'#fb923c','llama-local':'#fb923c',codellama:'#fb923c','mistral-local':'#fb923c','phi-local':'#fb923c'};
+const COLORS = {'claude-fable':'#fbbf24','claude-mythos':'#ec4899','claude-opus':'#f59e0b',claude:'#f97316','claude-haiku':'#fb923c',gpt:'#06b6d4','gpt-astra':'#22d3ee','gpt-sol':'#0284c7','gpt-mini':'#0ea5e9','gpt-nano':'#38bdf8',gemini:'#8b5cf6','gemini-neon':'#7c3aed','gemini-h2':'#c084fc','gemini-lite':'#a78bfa',grok:'#e11d48',deepseek:'#22c55e','llama-4':'#6366f1','qwen-local':'#fb923c','llama-local':'#fb923c',codellama:'#fb923c','mistral-local':'#fb923c','phi-local':'#fb923c'};
 
 // ══════════════════════════════════════════════════════════════
 // AUTH — every /api/* route (besides /api/auth-bootstrap itself)
@@ -861,15 +869,117 @@ async function loadAuthKey() {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
     const isLocalForgeApi = (url.startsWith('/api/') || url.startsWith(window.location.origin + '/api/')) && url.indexOf('/api/auth-bootstrap') === -1;
     if (isLocalForgeApi) {
-      init = init || {};
-      init.headers = Object.assign({}, init.headers, { 'X-Forge-Key': FORGE_KEY });
+      const nextInit = Object.assign({}, init);
+      const baseHeaders = nextInit.headers || (typeof input !== 'string' && input instanceof Request ? input.headers : undefined);
+      const hdrs = new Headers(baseHeaders);
+      hdrs.set('X-Forge-Key', FORGE_KEY);
+      nextInit.headers = hdrs;
+      return origFetch(input, nextInit);
     }
     return origFetch(input, init);
   };
 })();
 
-function escapeHtml(s) {
-  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function el(tag, props, children) {
+  const node = document.createElement(tag);
+  if (props) {
+    for (const [k, v] of Object.entries(props)) {
+      if (v === undefined || v === null) continue;
+      if (k === 'className') node.className = v;
+      else if (k === 'textContent') node.textContent = String(v);
+      else if (k === 'style' && typeof v === 'string') node.setAttribute('style', v);
+      else if (k === 'dataset' && typeof v === 'object') {
+        for (const [dk, dv] of Object.entries(v)) node.dataset[dk] = String(dv);
+      } else {
+        node.setAttribute(k, String(v));
+      }
+    }
+  }
+  if (children !== undefined && children !== null) {
+    const arr = Array.isArray(children) ? children : [children];
+    for (const child of arr) {
+      if (child === undefined || child === null) continue;
+      if (typeof child === 'string' || typeof child === 'number') {
+        node.appendChild(document.createTextNode(String(child)));
+      } else {
+        node.appendChild(child);
+      }
+    }
+  }
+  return node;
+}
+
+function createLoadingDots() {
+  return el('div', { className: 'loading' }, [el('span'), el('span'), el('span')]);
+}
+
+function appendInlineFormatted(parent, line) {
+  const tokenRe = /(`[^`]+`|\*\*[^*]+\*\*)/g;
+  let lastIdx = 0;
+  let m;
+  while ((m = tokenRe.exec(line)) !== null) {
+    if (m.index > lastIdx) {
+      parent.appendChild(document.createTextNode(line.slice(lastIdx, m.index)));
+    }
+    const tok = m[0];
+    if (tok.startsWith('`')) {
+      parent.appendChild(el('code', {
+        style: 'color:var(--or);background:rgba(249,115,22,0.06);padding:2px 6px;border-radius:4px;font-size:12px',
+        textContent: tok.slice(1, -1),
+      }));
+    } else {
+      parent.appendChild(el('strong', { textContent: tok.slice(2, -2) }));
+    }
+    lastIdx = tokenRe.lastIndex;
+  }
+  if (lastIdx < line.length) {
+    parent.appendChild(document.createTextNode(line.slice(lastIdx)));
+  }
+}
+
+function appendPlainWithBreaks(parent, text) {
+  const lines = String(text || '').split('\n');
+  lines.forEach((ln, idx) => {
+    appendInlineFormatted(parent, ln);
+    if (idx < lines.length - 1) parent.appendChild(document.createElement('br'));
+  });
+}
+
+function renderFormattedContent(parent, text) {
+  const src = String(text || '');
+  const fenceRe = /```(\w*)\n([\s\S]*?)```/g;
+  let lastIdx = 0;
+  let m;
+  while ((m = fenceRe.exec(src)) !== null) {
+    if (m.index > lastIdx) {
+      appendPlainWithBreaks(parent, src.slice(lastIdx, m.index));
+    }
+    const pre = el('pre', {
+      style: 'background:#050510;padding:12px;border-radius:10px;margin:8px 0;overflow-x:auto;border:1px solid var(--border)',
+    }, el('code', { textContent: m[2] }));
+    parent.appendChild(pre);
+    lastIdx = fenceRe.lastIndex;
+  }
+  if (lastIdx < src.length) {
+    appendPlainWithBreaks(parent, src.slice(lastIdx));
+  }
+}
+
+function renderModelToggleGroup(containerId, defaultOnList) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const nodes = models.map(m => {
+    const isOn = defaultOnList.includes(m.name);
+    const btn = el('button', {
+      className: 'mtoggle' + (isOn ? ' on' : ''),
+      type: 'button',
+      dataset: { model: m.name },
+      textContent: m.name,
+    });
+    btn.addEventListener('click', () => btn.classList.toggle('on'));
+    return btn;
+  });
+  container.replaceChildren(...nodes);
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -948,12 +1058,22 @@ function closeCmd() {
 function renderCmds() {
   const q = document.getElementById('cmdInput').value.toLowerCase();
   filteredCmds = COMMANDS.filter(c => c.name.toLowerCase().includes(q));
-  document.getElementById('cmdList').innerHTML = filteredCmds.map((c, i) => `
-    <div class="cmd-item ${i===cmdIndex?'selected':''}" onmouseenter="cmdIndex=${i};renderCmds()" onclick="executeCmd(${i})">
-      <span>${c.icon}</span> <span>${c.name}</span>
-      ${i===cmdIndex ? '<span class="cmd-kbd">↵ Enter</span>' : ''}
-    </div>
-  `).join('');
+  const listEl = document.getElementById('cmdList');
+  const items = filteredCmds.map((c, i) => {
+    const item = el('div', {
+      className: 'cmd-item' + (i === cmdIndex ? ' selected' : ''),
+      dataset: { cmdIndex: i },
+    }, [
+      el('span', { textContent: c.icon }),
+      ' ',
+      el('span', { textContent: c.name }),
+      i === cmdIndex ? el('span', { className: 'cmd-kbd', textContent: '↵ Enter' }) : null,
+    ]);
+    item.addEventListener('mouseenter', () => { cmdIndex = i; renderCmds(); });
+    item.addEventListener('click', () => executeCmd(i));
+    return item;
+  });
+  listEl.replaceChildren(...items);
 }
 
 function executeCmd(index) {
@@ -976,27 +1096,45 @@ document.getElementById('cmdInput').addEventListener('keydown', e => {
 // MODEL PICKER
 // ══════════════════════════════════════════════════════════════
 function renderModelPicker() {
-  const el = document.getElementById('modelList');
-  el.innerHTML = models.map(m => {
+  const container = document.getElementById('modelList');
+  const nodes = models.map(m => {
     const c = COLORS[m.name] || '#94a3b8';
-    const sel = m.name === selectedModel ? 'selected' : '';
+    const sel = m.name === selectedModel ? ' selected' : '';
     const isLocal = m.name.endsWith('-local') || m.name === 'codellama' || (m.model_id && m.model_id.includes(':') && !m.model_id.includes('/'));
     const vendor = m.vendor || 'openrouter';
-    let vendorBadge = '';
+    let vendorBadge;
     if (isLocal) {
-      vendorBadge = '<span class="mp-local-tag">LOCAL</span>';
+      vendorBadge = el('span', { className: 'mp-local-tag', textContent: 'LOCAL' });
     } else if (vendor === 'openrouter') {
-      vendorBadge = '<span class="mp-local-tag" style="background:rgba(139,92,246,0.1);color:#a78bfa;border-color:rgba(139,92,246,0.15)">OPENROUTER</span>';
+      vendorBadge = el('span', {
+        className: 'mp-local-tag',
+        style: 'background:rgba(139,92,246,0.1);color:#a78bfa;border-color:rgba(139,92,246,0.15)',
+        textContent: 'OPENROUTER',
+      });
     } else {
-      vendorBadge = `<span class="mp-local-tag" style="background:rgba(34,197,94,0.1);color:#86efac;border-color:rgba(34,197,94,0.15)">DIRECT · ${vendor.toUpperCase()}</span>`;
+      vendorBadge = el('span', {
+        className: 'mp-local-tag',
+        style: 'background:rgba(34,197,94,0.1);color:#86efac;border-color:rgba(34,197,94,0.15)',
+        textContent: `DIRECT · ${String(vendor).toUpperCase()}`,
+      });
     }
     const price = isLocal ? 'Free (local GPU)' : `$${m.input_cost_per_m}/M in · $${m.output_cost_per_m}/M out`;
-    return `<div class="mp-model ${sel}" onclick="selectModel('${m.name}')" data-model="${m.name}">
-      <div class="mp-model-name"><span class="mp-model-dot" style="background:${c}"></span>${m.name}${vendorBadge}</div>
-      <div class="mp-model-id">${m.model_id}</div>
-      <div class="mp-model-price">${price}</div>
-    </div>`;
-  }).join('');
+    const card = el('div', {
+      className: 'mp-model' + sel,
+      dataset: { model: m.name },
+    }, [
+      el('div', { className: 'mp-model-name' }, [
+        el('span', { className: 'mp-model-dot', style: `background:${c}` }),
+        m.name,
+        vendorBadge,
+      ]),
+      el('div', { className: 'mp-model-id', textContent: m.model_id }),
+      el('div', { className: 'mp-model-price', textContent: price }),
+    ]);
+    card.addEventListener('click', () => selectModel(m.name));
+    return card;
+  });
+  container.replaceChildren(...nodes);
 }
 
 function selectModel(name) {
@@ -1021,7 +1159,7 @@ async function sendChat() {
   if (!msg) return;
   input.value = ''; input.style.height = 'auto';
   addMessage('user', msg);
-  const loadId = addMessage('ai', '<div class="loading"><span></span><span></span><span></span></div>', selectedModel, true);
+  const loadId = addMessage('ai', '', selectedModel, true);
   document.getElementById('sendBtn').disabled = true;
   try {
     const res = await fetch(API + '/api/chat', {
@@ -1031,7 +1169,7 @@ async function sendChat() {
     const data = await res.json();
     document.getElementById(loadId)?.remove();
     if (data.error) { addMessage('ai', `❌ ${data.error}`, selectedModel); }
-    else { addMessage('ai', formatResponse(data.response), data.model, false,
+    else { addMessage('ai', data.response, data.model, false,
       `${data.latency_ms}ms · ${data.tokens.input+data.tokens.output} tok · $${data.cost_usd.toFixed(4)}`);
       updateBudgetUI(data.budget); }
   } catch(e) { document.getElementById(loadId)?.remove(); addMessage('ai', `❌ Network error: ${e.message}`, selectedModel); }
@@ -1041,26 +1179,50 @@ async function sendChat() {
 
 function addMessage(role, content, model, isLoading, meta) {
   const container = document.getElementById('chatMessages');
-  const id = 'msg-' + Date.now() + '-' + Math.random().toString(36).substr(2,5);
+  const id = 'msg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
   const c = COLORS[model] || '#94a3b8';
-  const avatar = role === 'user' ? '👤' : '🔥';
-  const metaHtml = meta ? `<div class="msg-meta"><span>${model}</span><span>${meta}</span></div>` : '';
-  const div = document.createElement('div');
-  div.className = `msg ${role}`; div.id = id;
-  div.innerHTML = `<div class="msg-avatar" ${role==='ai'?`style="border-color:${c}30"`:''} >${avatar}</div>
-    <div><div class="msg-body">${content}</div>${metaHtml}</div>`;
-  // Add export button via DOM (avoids JSON/quote escaping in onclick)
-  if (!isLoading && role === 'ai') {
-    const btn = document.createElement('button');
-    btn.className = 'ag-export-btn';
-    btn.textContent = '📤 Export to IDEs';
-    btn.dataset.agType = 'chat';
-    btn.dataset.agModel = model || '';
-    btn.dataset.agTitle = (model + ': ' + content.replace(/<[^>]*>/g,'').substring(0,60)).trim();
-    // Store full plain-text content for export
-    btn.dataset.agContent = content.replace(/<[^>]*>/g,'');
-    div.querySelector('div > div:last-child').appendChild(btn);
+  const avatarText = role === 'user' ? '👤' : '🔥';
+
+  const avatarEl = el('div', {
+    className: 'msg-avatar',
+    style: role === 'ai' ? `border-color:${c}30` : undefined,
+    textContent: avatarText,
+  });
+
+  const bodyEl = el('div', { className: 'msg-body' });
+  if (isLoading) {
+    bodyEl.appendChild(createLoadingDots());
+  } else if (role === 'user') {
+    bodyEl.style.whiteSpace = 'pre-wrap';
+    bodyEl.textContent = String(content || '');
+  } else {
+    renderFormattedContent(bodyEl, String(content || ''));
   }
+
+  const contentCol = el('div', null, [bodyEl]);
+  if (meta) {
+    contentCol.appendChild(el('div', { className: 'msg-meta' }, [
+      el('span', { textContent: model || '' }),
+      el('span', { textContent: meta }),
+    ]));
+  }
+
+  if (!isLoading && role === 'ai') {
+    const plain = String(content || '');
+    const btn = el('button', {
+      className: 'ag-export-btn',
+      textContent: '📤 Export to IDEs',
+      dataset: {
+        agType: 'chat',
+        agModel: model || '',
+        agTitle: ((model || '') + ': ' + plain.substring(0, 60)).trim(),
+        agContent: plain,
+      },
+    });
+    contentCol.appendChild(btn);
+  }
+
+  const div = el('div', { className: `msg ${role}`, id }, [avatarEl, contentCol]);
   container.appendChild(div);
   container.scrollTop = container.scrollHeight;
   return id;
@@ -1078,15 +1240,28 @@ function formatResponse(text) {
 // ANTIGRAVITY BRIDGE
 // ══════════════════════════════════════════════════════════════
 
-// Delegated handler — reads data-ag-* from button itself (avoids onclick quote hell)
+// Delegated handler — reads data-* from buttons (avoids onclick quote/XSS hazards)
 document.addEventListener('click', function(e) {
-  const btn = e.target.closest('.ag-export-btn');
-  if (!btn || btn.classList.contains('sent')) return;
-  const type    = btn.dataset.agType    || 'unknown';
-  const model   = btn.dataset.agModel   || '';
-  const title   = btn.dataset.agTitle   || 'Forge export';
-  const content = btn.dataset.agContent || '';
-  exportToIDEs(type, model, title, { response: content }, btn);
+  const exportBtn = e.target.closest('.ag-export-btn');
+  if (exportBtn && !exportBtn.classList.contains('sent')) {
+    exportToIDEs(
+      exportBtn.dataset.agType || 'unknown',
+      exportBtn.dataset.agModel || '',
+      exportBtn.dataset.agTitle || 'Forge export',
+      { response: exportBtn.dataset.agContent || '' },
+      exportBtn
+    );
+    return;
+  }
+  const nativeBtn = e.target.closest('[data-native-action]');
+  if (nativeBtn) {
+    triggerNative(nativeBtn.dataset.nativeAction, nativeBtn.dataset.nativeTarget || '');
+    return;
+  }
+  const hitlBtn = e.target.closest('[data-hitl-id]');
+  if (hitlBtn) {
+    resolveHITL(hitlBtn.dataset.hitlId, hitlBtn.dataset.hitlApproved === 'true');
+  }
 });
 
 async function exportToIDEs(type, model, title, content, btn) {
@@ -1126,26 +1301,39 @@ async function triggerNative(action, target) {
 
 async function loadAgInbox() {
   const container = document.getElementById('agInboxResults');
-  container.innerHTML = '<div style="text-align:center;padding:40px"><div class="loading"><span></span><span></span><span></span></div></div>';
+  container.replaceChildren(el('div', { style: 'text-align:center;padding:40px' }, createLoadingDots()));
   try {
     const res = await fetch(API + '/api/ag-inbox');
     const data = await res.json();
     if (!data.files || data.files.length === 0) {
-      container.innerHTML = '<div style="text-align:center;color:var(--tx3);padding:40px;">No messages sent to Antigravity yet.</div>';
+      container.replaceChildren(el('div', {
+        style: 'text-align:center;color:var(--tx3);padding:40px;',
+        textContent: 'No messages sent to Antigravity yet.',
+      }));
       return;
     }
-    container.innerHTML = data.files.map(f => {
+    const cards = data.files.map(f => {
       const ts = new Date(f.exported_at).toLocaleString();
-      return `<div class="rr-card" style="margin-bottom:10px;">
-        <div class="rr-header">
-          <div class="rr-model" style="color:var(--vi);font-size:14px;">📦 ${f.title}</div>
-          <div class="rr-meta"><span>${f.type.toUpperCase()}</span><span>${f.model}</span><span>${ts}</span></div>
-        </div>
-        <div class="rr-body" style="max-height:200px;font-size:12px;opacity:0.9;">${formatResponse(f.content?.response || JSON.stringify(f.content))}</div>
-      </div>`;
-    }).join('');
+      const bodyEl = el('div', { className: 'rr-body', style: 'max-height:200px;font-size:12px;opacity:0.9;' });
+      renderFormattedContent(bodyEl, f.content?.response || JSON.stringify(f.content));
+      return el('div', { className: 'rr-card', style: 'margin-bottom:10px;' }, [
+        el('div', { className: 'rr-header' }, [
+          el('div', { className: 'rr-model', style: 'color:var(--vi);font-size:14px;', textContent: `📦 ${f.title || ''}` }),
+          el('div', { className: 'rr-meta' }, [
+            el('span', { textContent: String(f.type || '').toUpperCase() }),
+            el('span', { textContent: f.model || '' }),
+            el('span', { textContent: ts }),
+          ]),
+        ]),
+        bodyEl,
+      ]);
+    });
+    container.replaceChildren(...cards);
   } catch(e) {
-    container.innerHTML = `<div style="text-align:center;color:var(--rd);padding:40px;">Failed to load inbox: ${e.message}</div>`;
+    container.replaceChildren(el('div', {
+      style: 'text-align:center;color:var(--rd);padding:40px;',
+      textContent: `Failed to load inbox: ${e.message}`,
+    }));
   }
 }
 
@@ -1153,108 +1341,145 @@ async function loadAgInbox() {
 // COWORK
 // ══════════════════════════════════════════════════════════════
 function renderCoworkToggles() {
-  document.getElementById('coworkToggles').innerHTML = models.map(function(m) {
-    if (['claude','gpt','gemini','deepseek','qwen-local'].indexOf(m.name) < 0) return '';
-    var on = (m.name === 'claude' || m.name === 'qwen-local') ? ' on' : '';
-    return '<button class="mtoggle' + on + '" data-model="' + m.name + '" onclick="this.classList.toggle(\'on\')">' + m.name + '</button>';
-  }).join('');
+  renderModelToggleGroup('coworkToggles', ['claude', 'qwen-local']);
 }
 
 async function doCowork() {
-  var input = document.getElementById('coworkInput');
-  var task = input.value.trim();
+  const input = document.getElementById('coworkInput');
+  const task = input.value.trim();
   if (!task) return;
-  
-  var mods = [];
-  document.querySelectorAll('#coworkToggles .mtoggle.on').forEach(function(b) { mods.push(b.dataset.model); });
+
+  const mods = [...document.querySelectorAll('#coworkToggles .mtoggle.on')].map(b => b.dataset.model);
   if (!mods.length) { alert('Select at least one model to join the room.'); return; }
-  
-  var log = document.getElementById('coworkLog');
-  var btn = document.getElementById('coworkBtn');
+
+  const log = document.getElementById('coworkLog');
+  const btn = document.getElementById('coworkBtn');
   input.value = '';
   input.style.height = 'auto';
   btn.disabled = true;
-  
-  // Render user message
-  log.innerHTML += '<div class="msg user"><div class="msg-avatar">👤</div><div><div class="msg-body">' + task.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>') + '</div></div></div>';
+
+  const userBody = el('div', { className: 'msg-body', style: 'white-space:pre-wrap', textContent: task });
+  log.appendChild(el('div', { className: 'msg user' }, [
+    el('div', { className: 'msg-avatar', textContent: '👤' }),
+    el('div', null, userBody),
+  ]));
   log.scrollTop = log.scrollHeight;
-  
-  // Render pending AI
-  var pendingId = 'cw_' + Date.now();
-  log.innerHTML += '<div class="msg ai" id="' + pendingId + '"><div class="msg-avatar" style="background:rgba(6,182,212,0.08);border-color:rgba(6,182,212,0.15)">🤖</div><div><div class="msg-body"><div class="loading"><span></span><span></span><span></span></div></div><div class="msg-meta"><span>Thinking...</span></div></div></div>';
+
+  const pendingId = 'cw_' + Date.now();
+  const pBody = el('div', { className: 'msg-body' }, createLoadingDots());
+  const pAvatar = el('div', {
+    className: 'msg-avatar',
+    style: 'background:rgba(6,182,212,0.08);border-color:rgba(6,182,212,0.15)',
+    textContent: '🤖',
+  });
+  const pMeta = el('div', { className: 'msg-meta' }, el('span', { textContent: 'Thinking...' }));
+  const pCol = el('div', { style: 'flex:1;min-width:0' }, [pBody, pMeta]);
+  const pNode = el('div', { className: 'msg ai', id: pendingId }, [pAvatar, pCol]);
+  log.appendChild(pNode);
   log.scrollTop = log.scrollHeight;
-  
+
   try {
     const res = await fetch(API + '/api/cowork', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        // Route task to the first active model in the room
-        body: JSON.stringify({ message: task, model: mods[0], session_id: 'cowork_session' }),
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ message: task, model: mods[0], session_id: 'cowork_session' }),
     });
-    
+
     const reader = res.body.getReader();
     const decoder = new TextDecoder('utf-8');
-    var pNode = document.getElementById(pendingId);
-    var pBody = pNode.querySelector('.msg-body');
     let buffer = '';
     let finalData = null;
-    
+
     while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, {stream: true});
-        let lines = buffer.split('\n');
-        buffer = lines.pop(); // keep last incomplete line
-        
-        for (const line of lines) {
-            if (!line.trim()) continue;
-            let data;
-            try { data = JSON.parse(line); } catch(e) { continue; }
-            
-            if (data.budget) finalData = data;
-            
-            if (data.type === 'step') {
-                pBody.innerHTML += '<div style="font-size:11px;color:var(--cy);background:rgba(0,229,255,0.05);padding:4px;border-left:2px solid var(--cy);margin:4px 0;">> ' + data.msg + '</div>';
-                log.scrollTop = log.scrollHeight;
-            } else if (data.type === 'ag_redirect') {
-                document.querySelector('.sb-btn[data-panel="antigravity"]').click();
-                loadAgInbox();
-            } else if (data.type === 'execute') {
-                let safeCmd = data.cmd.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-                if (safeCmd.length > 80) safeCmd = safeCmd.substring(0, 80) + '...';
-                pBody.innerHTML += '<div style="font-size:11px;color:var(--or);background:rgba(255,94,0,0.05);padding:4px;border-left:2px solid var(--or);margin:4px 0;">⚡ Executing Native OS Hook: <code>' + safeCmd + '</code></div>';
-                log.scrollTop = log.scrollHeight;
-            } else if (data.type === 'error') {
-                pNode.outerHTML = '<div class="msg ai"><div class="msg-body" style="color:var(--rd)">' + data.error + '</div></div>';
-                btn.disabled = false;
-                return;
-            } else if (data.type === 'final') {
-                // Remove the loading dots and parse response artifacts
-                var text = data.response || '';
-                var codeMatch = text.match(/```(?:\w+)?\n([\s\S]*?)```/);
-                var displayHtml = formatResponse(text);
-                
-                if (codeMatch) {
-                    var artifactBase = codeMatch[1].trim();
-                    document.getElementById('coworkEmpty').style.display = 'none';
-                    var artContent = document.getElementById('cwArtContent');
-                    artContent.classList.add('active');
-                    artContent.innerHTML = artifactBase.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-                    document.getElementById('cwArtTitle').innerHTML = 'Artifact Rendered &nbsp;<span style="color:var(--tx3);font-size:9px">(' + data.model + ')</span>';
-                    
-                    document.getElementById('cwArtActions').innerHTML = `<button onclick="navigator.clipboard.writeText(document.getElementById('cwArtContent').textContent).then(function(){alert('Copied')})" style="padding:4px 12px;border-radius:6px;background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.2);color:var(--cy);font-size:10px;font-weight:700;cursor:pointer">📋 Sync Context</button>`;
-                }
-                
-                let modelInitial = data.model ? data.model.substring(0,1).toUpperCase() : 'A';
-                pNode.outerHTML = '<div class="msg ai"><div class="msg-avatar" style="background:rgba(6,182,212,0.08);border-color:rgba(6,182,212,0.15)">'+modelInitial+'</div><div style="flex:1;min-width:0"><div class="msg-body">' + displayHtml + '</div><div class="msg-meta"><span>' + data.model + '</span></div></div></div>';
-                log.scrollTop = log.scrollHeight;
-            }
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, {stream: true});
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        let data;
+        try { data = JSON.parse(line); } catch(e) { continue; }
+
+        if (data.budget) finalData = data;
+
+        if (data.type === 'step') {
+          pBody.appendChild(el('div', {
+            style: 'font-size:11px;color:var(--cy);background:rgba(0,229,255,0.05);padding:4px;border-left:2px solid var(--cy);margin:4px 0;',
+            textContent: `> ${data.msg || ''}`,
+          }));
+          log.scrollTop = log.scrollHeight;
+        } else if (data.type === 'ag_redirect') {
+          document.querySelector('.sb-btn[data-panel="antigravity"]').click();
+          loadAgInbox();
+        } else if (data.type === 'execute') {
+          let safeCmd = String(data.cmd || '');
+          if (safeCmd.length > 80) safeCmd = safeCmd.substring(0, 80) + '...';
+          pBody.appendChild(el('div', {
+            style: 'font-size:11px;color:var(--or);background:rgba(255,94,0,0.05);padding:4px;border-left:2px solid var(--or);margin:4px 0;',
+          }, ['⚡ Executing Native OS Hook: ', el('code', { textContent: safeCmd })]));
+          log.scrollTop = log.scrollHeight;
+        } else if (data.type === 'error') {
+          pNode.replaceWith(el('div', { className: 'msg ai' }, el('div', {
+            className: 'msg-body',
+            style: 'color:var(--rd)',
+            textContent: data.error || data.msg || 'Unknown error',
+          })));
+          btn.disabled = false;
+          return;
+        } else if (data.type === 'final') {
+          const text = data.response || '';
+          const codeMatch = text.match(/```(?:\w+)?\n([\s\S]*?)```/);
+
+          if (codeMatch) {
+            const artifactBase = codeMatch[1].trim();
+            document.getElementById('coworkEmpty').style.display = 'none';
+            const artContent = document.getElementById('cwArtContent');
+            artContent.classList.add('active');
+            artContent.textContent = artifactBase;
+            document.getElementById('cwArtTitle').replaceChildren(
+              'Artifact Rendered ',
+              el('span', { style: 'color:var(--tx3);font-size:9px', textContent: `(${data.model || ''})` })
+            );
+            const syncBtn = el('button', {
+              style: 'padding:4px 12px;border-radius:6px;background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.2);color:var(--cy);font-size:10px;font-weight:700;cursor:pointer',
+              textContent: '📋 Sync Context',
+            });
+            syncBtn.addEventListener('click', () => {
+              navigator.clipboard.writeText(document.getElementById('cwArtContent').textContent).then(() => alert('Copied'));
+            });
+            document.getElementById('cwArtActions').replaceChildren(syncBtn);
+          }
+
+          const modelInitial = data.model ? String(data.model).substring(0, 1).toUpperCase() : 'A';
+          const finalBody = el('div', { className: 'msg-body' });
+          renderFormattedContent(finalBody, text);
+          const finalMsg = el('div', { className: 'msg ai' }, [
+            el('div', {
+              className: 'msg-avatar',
+              style: 'background:rgba(6,182,212,0.08);border-color:rgba(6,182,212,0.15)',
+              textContent: modelInitial,
+            }),
+            el('div', { style: 'flex:1;min-width:0' }, [
+              finalBody,
+              el('div', { className: 'msg-meta' }, el('span', { textContent: data.model || '' })),
+            ]),
+          ]);
+          pNode.replaceWith(finalMsg);
+          log.scrollTop = log.scrollHeight;
         }
+      }
     }
     if (finalData && finalData.budget) updateBudgetUI(finalData.budget);
-    
   } catch(e) {
-    var pErrNode = document.getElementById(pendingId);
-    if(pErrNode) pErrNode.outerHTML = '<div class="msg ai"><div class="msg-body" style="color:var(--rd)">Error: ' + e.message + '</div></div>';
+    const pErrNode = document.getElementById(pendingId);
+    if (pErrNode) {
+      pErrNode.replaceWith(el('div', { className: 'msg ai' }, el('div', {
+        className: 'msg-body',
+        style: 'color:var(--rd)',
+        textContent: `Error: ${e.message}`,
+      })));
+    }
   }
   btn.disabled = false;
 }
@@ -1263,137 +1488,233 @@ async function doCowork() {
 // ORCHESTRATE
 // ══════════════════════════════════════════════════════════════
 function renderOrchToggles() {
-  var el = document.getElementById('orchToggles');
-  el.innerHTML = models.filter(function(m) { return ['claude','gpt','gemini','deepseek','qwen-local'].indexOf(m.name) >= 0; }).map(function(m) {
-    var on = (m.name === 'claude' || m.name === 'gemini') ? ' on' : '';
-    return '<button class="mtoggle' + on + '" data-model="' + m.name + '" onclick="this.classList.toggle(\'on\')">' + m.name + '</button>';
-  }).join('');
+  renderModelToggleGroup('orchToggles', ['claude', 'gemini']);
+}
+
+function buildNativeActionButtons(outputPath, copyTargetId, copyBtnLabel) {
+  const wrap = el('div', { style: 'display:flex;gap:8px;' });
+  if (outputPath) {
+    wrap.appendChild(el('button', {
+      style: 'padding:4px 12px;border-radius:6px;background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.2);color:var(--cy);font-size:10px;font-weight:700;cursor:pointer',
+      title: 'Open containing folder in File Explorer',
+      dataset: { nativeAction: 'explorer', nativeTarget: outputPath },
+      textContent: '📂 Folder',
+    }));
+    wrap.appendChild(el('button', {
+      style: 'padding:4px 12px;border-radius:6px;background:rgba(168,51,255,0.1);border:1px solid rgba(168,51,255,0.2);color:var(--vi);font-size:10px;font-weight:700;cursor:pointer',
+      title: 'Open file in VS Code',
+      dataset: { nativeAction: 'ide', nativeTarget: outputPath },
+      textContent: '💻 IDE',
+    }));
+    wrap.appendChild(el('button', {
+      style: 'padding:4px 12px;border-radius:6px;background:rgba(0,255,170,0.1);border:1px solid rgba(0,255,170,0.2);color:var(--gn);font-size:10px;font-weight:700;cursor:pointer',
+      title: 'Execute script via detached terminal',
+      dataset: { nativeAction: 'terminal', nativeTarget: outputPath },
+      textContent: '🚀 Term',
+    }));
+  }
+  if (copyTargetId) {
+    const copyBtn = el('button', {
+      style: 'padding:4px 12px;border-radius:6px;background:rgba(249,115,22,0.1);border:1px solid rgba(249,115,22,0.2);color:var(--or);font-size:10px;font-weight:700;cursor:pointer',
+      textContent: copyBtnLabel || 'Copy Code',
+    });
+    copyBtn.addEventListener('click', () => {
+      const targetEl = document.getElementById(copyTargetId);
+      if (targetEl) navigator.clipboard.writeText(targetEl.textContent).then(() => alert('Copied to clipboard!'));
+    });
+    wrap.appendChild(copyBtn);
+  }
+  return wrap;
 }
 
 async function doOrchestrate() {
-  var input = document.getElementById('orchInput');
-  var task = input.value.trim();
+  const input = document.getElementById('orchInput');
+  const task = input.value.trim();
   if (!task) return;
-  var lang = document.getElementById('orchLang').value;
-  var mods = [];
-  document.querySelectorAll('#orchToggles .mtoggle.on').forEach(function(b) { mods.push(b.dataset.model); });
+  const lang = document.getElementById('orchLang').value;
+  const mods = [...document.querySelectorAll('#orchToggles .mtoggle.on')].map(b => b.dataset.model);
   if (!mods.length) { alert('Select at least one model'); return; }
 
-  var results = document.getElementById('orchResults');
-  var btn = document.getElementById('orchBtn');
+  const results = document.getElementById('orchResults');
+  const btn = document.getElementById('orchBtn');
   btn.disabled = true;
   btn.textContent = 'Working...';
-  results.innerHTML = '<div style="text-align:center;padding:60px"><div class="loading"><span></span><span></span><span></span></div><div style="margin-top:16px;font-size:15px;font-weight:700;color:var(--or)">Orchestrating...</div><div style="font-size:12px;color:var(--tx3);margin-top:6px;line-height:1.8">Step 1: Claude is architecting the solution...<br>Step 2: ' + mods.join(', ') + ' will compete to build it...<br><br><em>This takes 15-45 seconds.</em></div></div>';
+  results.replaceChildren(el('div', { style: 'text-align:center;padding:60px' }, [
+    createLoadingDots(),
+    el('div', { style: 'margin-top:16px;font-size:15px;font-weight:700;color:var(--or)', textContent: 'Orchestrating...' }),
+    el('div', { style: 'font-size:12px;color:var(--tx3);margin-top:6px;line-height:1.8' }, [
+      'Step 1: Claude is architecting the solution...',
+      el('br'),
+      `Step 2: ${mods.join(', ')} will compete to build it...`,
+      el('br'),
+      el('br'),
+      el('em', { textContent: 'This takes 15-45 seconds.' }),
+    ]),
+  ]));
 
   try {
-    var res = await fetch(API + '/api/orchestrate', {
+    const res = await fetch(API + '/api/orchestrate', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ task: task, language: lang, models: mods }),
+      body: JSON.stringify({ task, language: lang, models: mods }),
     });
-    var data = await res.json();
+    const data = await res.json();
     if (data.error) {
-      results.innerHTML = '<div class="rr-card" style="border-color:rgba(239,68,68,0.2)"><div class="rr-header"><div class="rr-model" style="color:var(--rd)">Error</div></div><div class="rr-body" style="color:var(--rd)">' + data.error + '</div></div>';
+      results.replaceChildren(el('div', { className: 'rr-card', style: 'border-color:rgba(239,68,68,0.2)' }, [
+        el('div', { className: 'rr-header' }, el('div', { className: 'rr-model', style: 'color:var(--rd)', textContent: 'Error' })),
+        el('div', { className: 'rr-body', style: 'color:var(--rd)', textContent: data.error }),
+      ]));
       btn.disabled = false; btn.textContent = 'Orchestrate'; return;
     }
 
-    var html = '';
+    const fragment = document.createDocumentFragment();
 
-    // Spec card
     if (data.spec) {
-      var reqs = (data.spec.requirements || []).join(', ') || 'none';
-      var feats = (data.spec.key_features || []).map(function(f) { return '<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:9px;background:rgba(139,92,246,0.08);color:var(--vi);border:1px solid rgba(139,92,246,0.15);margin:2px">' + f + '</span>'; }).join(' ');
-      html += '<div class="rr-card" style="border-color:rgba(139,92,246,0.2)"><div class="rr-header"><div class="rr-model" style="color:var(--vi)">Architecture Spec (Claude)</div><div class="rr-meta"><span>' + data.spec.language + '</span><span>' + data.spec.filename + '</span></div></div><div class="rr-body"><strong style="font-size:15px">' + (data.spec.title || data.spec.name) + '</strong><br><br>' + (data.spec.description || '') + '<br><br><div style="margin:6px 0">' + feats + '</div><div style="font-size:10px;color:var(--tx3);margin-top:8px">Requirements: ' + reqs + '</div></div></div>';
+      const reqs = (data.spec.requirements || []).join(', ') || 'none';
+      const featNodes = (data.spec.key_features || []).map(f => el('span', {
+        style: 'display:inline-block;padding:2px 8px;border-radius:4px;font-size:9px;background:rgba(139,92,246,0.08);color:var(--vi);border:1px solid rgba(139,92,246,0.15);margin:2px',
+        textContent: f,
+      }));
+      fragment.appendChild(el('div', { className: 'rr-card', style: 'border-color:rgba(139,92,246,0.2)' }, [
+        el('div', { className: 'rr-header' }, [
+          el('div', { className: 'rr-model', style: 'color:var(--vi)', textContent: 'Architecture Spec (Claude)' }),
+          el('div', { className: 'rr-meta' }, [
+            el('span', { textContent: data.spec.language || '' }),
+            el('span', { textContent: data.spec.filename || '' }),
+          ]),
+        ]),
+        el('div', { className: 'rr-body' }, [
+          el('strong', { style: 'font-size:15px', textContent: data.spec.title || data.spec.name || '' }),
+          el('br'), el('br'),
+          data.spec.description || '',
+          el('br'), el('br'),
+          el('div', { style: 'margin:6px 0' }, featNodes),
+          el('div', { style: 'font-size:10px;color:var(--tx3);margin-top:8px', textContent: `Requirements: ${reqs}` }),
+        ]),
+      ]));
     }
 
-    // Leaderboard
     if (data.candidates && data.candidates.length > 0) {
-      html += '<div class="build-lb"><div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:var(--tx3);margin-bottom:10px">Competitive Leaderboard</div>';
-      data.candidates.forEach(function(c, i) {
-        var col = COLORS[c.provider] || '#94a3b8';
-        var rank = i === 0 ? '🏆' : (i === 1 ? '🥈' : '🥉');
-        var checks = '';
-        if (c.has_main) checks += '<span style="color:var(--gn)">entry </span>';
-        if (c.has_docs) checks += '<span style="color:var(--gn)">docs </span>';
-        if (c.has_error_handling) checks += '<span style="color:var(--gn)">errors </span>';
-        if (c.error) checks = '<span style="color:var(--rd)">' + c.error.substring(0,40) + '</span>';
-        html += '<div class="build-lb-row"><div class="build-lb-rank">' + rank + '</div><div class="build-lb-name" style="color:' + col + '">' + c.provider + '</div><div class="build-lb-score" style="color:' + col + '">' + c.score + '</div><div class="build-lb-meta"><span>' + c.lines + ' lines</span><span>' + c.tokens + ' tok</span><span>$' + c.cost.toFixed(4) + '</span><span>' + c.latency_ms + 'ms</span><span>' + checks + '</span></div></div>';
+      const lbRows = data.candidates.map((c, i) => {
+        const col = COLORS[c.provider] || '#94a3b8';
+        const rank = i === 0 ? '🏆' : (i === 1 ? '🥈' : '🥉');
+        const checkNodes = [];
+        if (c.has_main) checkNodes.push(el('span', { style: 'color:var(--gn)', textContent: 'entry ' }));
+        if (c.has_docs) checkNodes.push(el('span', { style: 'color:var(--gn)', textContent: 'docs ' }));
+        if (c.has_error_handling) checkNodes.push(el('span', { style: 'color:var(--gn)', textContent: 'errors ' }));
+        if (c.error) checkNodes.splice(0, checkNodes.length, el('span', { style: 'color:var(--rd)', textContent: String(c.error).substring(0, 40) }));
+        return el('div', { className: 'build-lb-row' }, [
+          el('div', { className: 'build-lb-rank', textContent: rank }),
+          el('div', { className: 'build-lb-name', style: `color:${col}`, textContent: c.provider }),
+          el('div', { className: 'build-lb-score', style: `color:${col}`, textContent: c.score }),
+          el('div', { className: 'build-lb-meta' }, [
+            el('span', { textContent: `${c.lines} lines` }),
+            el('span', { textContent: `${c.tokens} tok` }),
+            el('span', { textContent: `$${Number(c.cost || 0).toFixed(4)}` }),
+            el('span', { textContent: `${c.latency_ms}ms` }),
+            el('span', null, checkNodes),
+          ]),
+        ]);
       });
-      html += '</div>';
+      fragment.appendChild(el('div', { className: 'build-lb' }, [
+        el('div', { style: 'font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:var(--tx3);margin-bottom:10px', textContent: 'Competitive Leaderboard' }),
+        ...lbRows,
+      ]));
     }
 
-    // Winner code
     if (data.winner) {
-      var winCode = data.winner.code.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      var actionsHtml = '<div style="display:flex;gap:8px;">';
-      if (data.output_path) {
-          var safePath = data.output_path.replace(/\\/g, '\\\\');
-          actionsHtml += '<button onclick="triggerNative(\'explorer\', \'' + safePath + '\')" style="padding:4px 12px;border-radius:6px;background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.2);color:var(--cy);font-size:10px;font-weight:700;cursor:pointer" title="Open containing folder in File Explorer">📂 Folder</button>';
-          actionsHtml += '<button onclick="triggerNative(\'ide\', \'' + safePath + '\')" style="padding:4px 12px;border-radius:6px;background:rgba(168,51,255,0.1);border:1px solid rgba(168,51,255,0.2);color:var(--vi);font-size:10px;font-weight:700;cursor:pointer" title="Open file in VS Code">💻 IDE</button>';
-          actionsHtml += '<button onclick="triggerNative(\'terminal\', \'' + safePath + '\')" style="padding:4px 12px;border-radius:6px;background:rgba(0,255,170,0.1);border:1px solid rgba(0,255,170,0.2);color:var(--gn);font-size:10px;font-weight:700;cursor:pointer" title="Execute script via detached PowerShell">🚀 Term</button>';
-      }
-      actionsHtml += '<button onclick="navigator.clipboard.writeText(document.getElementById(\'orchWinCode\').textContent).then(function(){alert(\'Copied to clipboard!\')})" style="padding:4px 12px;border-radius:6px;background:rgba(249,115,22,0.1);border:1px solid rgba(249,115,22,0.2);color:var(--or);font-size:10px;font-weight:700;cursor:pointer">Copy Code</button></div>';
-      
-      html += '<div class="build-code"><div class="build-code-header"><div style="font-weight:800;font-size:13px;color:var(--or)">Winner: ' + data.winner.provider + ' (score: ' + data.winner.score + ', ' + data.winner.lines + ' lines)</div>' + actionsHtml + '</div><pre id="orchWinCode">' + winCode + '</pre></div>';
+      const pre = el('pre', { id: 'orchWinCode', textContent: data.winner.code || '' });
+      fragment.appendChild(el('div', { className: 'build-code' }, [
+        el('div', { className: 'build-code-header' }, [
+          el('div', {
+            style: 'font-weight:800;font-size:13px;color:var(--or)',
+            textContent: `Winner: ${data.winner.provider} (score: ${data.winner.score}, ${data.winner.lines} lines)`,
+          }),
+          buildNativeActionButtons(data.output_path, 'orchWinCode', 'Copy Code'),
+        ]),
+        pre,
+      ]));
     }
 
-    // Vitalis Fitness Certificate
     if (data.fitness) {
-      var f = data.fitness;
-      var gradeCol = f.grade.indexOf('A')===0 ? 'var(--gn)' : (f.grade.indexOf('B')===0 ? 'var(--cy)' : (f.grade.indexOf('C')===0 ? 'var(--or)' : 'var(--rd)'));
-      var fhtml = '<div class="rr-card" style="border-color:rgba(236,72,153,0.3);box-shadow:var(--glow-pk);margin-top:16px">';
-      fhtml += '<div class="rr-header"><div class="rr-model" style="color:var(--pk)"><span style="font-size:16px">🏅</span> Vitalis Fitness Certificate</div><div class="rr-meta"><span>v' + f.engine + '</span><span>' + f.scored_at_ms + 'ms</span></div></div>';
-      fhtml += '<div class="rr-body">';
-      fhtml += '<div style="display:flex;align-items:center;gap:16px;margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,0.05)">';
-      fhtml += '<div style="font-size:48px;font-weight:900;color:' + gradeCol + ';line-height:1">' + f.grade + '</div>';
-      fhtml += '<div><div style="font-size:24px;font-weight:800;color:var(--tx1)">' + f.total + '<span style="font-size:14px;color:var(--tx3);font-weight:600"> / 100</span></div><div style="font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:1px;margin-top:4px">Overall Fitness</div></div>';
-      fhtml += '</div>';
-      fhtml += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">';
-      
-      var dims = ['correctness','performance','code_quality','robustness','efficiency','novelty'];
-      dims.forEach(function(d) {
-        var dim = f.dimensions[d];
-        var dname = d.replace('_', ' ').replace(/\b\w/g, function(l){return l.toUpperCase()});
-        var col = dim.score >= 80 ? 'var(--gn)' : (dim.score >= 60 ? 'var(--or)' : 'var(--rd)');
-        fhtml += '<div style="background:rgba(0,0,0,0.2);border:1px solid rgba(255,255,255,0.05);padding:10px;border-radius:6px">';
-        fhtml += '<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span style="font-size:11px;font-weight:700;color:var(--tx2)">' + dname + ' <span style="color:var(--tx3);font-size:9px">(' + dim.weight + ')</span></span><span style="font-size:12px;font-weight:800;color:' + col + '">' + dim.score + '</span></div>';
-        fhtml += '<div style="font-size:10px;color:var(--tx3);margin-bottom:6px">' + (dim.rationale || 'Analyzed') + '</div>';
-        if (dim.flags && dim.flags.length > 0) {
-          fhtml += '<div style="display:flex;flex-wrap:wrap;gap:4px">';
-          dim.flags.forEach(function(fl) {
-            fhtml += '<span style="font-size:8px;padding:2px 4px;background:rgba(239,68,68,0.1);color:var(--rd);border-radius:3px;border:1px solid rgba(239,68,68,0.2)">' + fl + '</span>';
-          });
-          fhtml += '</div>';
-        }
-        fhtml += '</div>';
+      const f = data.fitness;
+      const gradeCol = String(f.grade).startsWith('A') ? 'var(--gn)' : (String(f.grade).startsWith('B') ? 'var(--cy)' : (String(f.grade).startsWith('C') ? 'var(--or)' : 'var(--rd)'));
+      const dimsGrid = el('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:12px' });
+      ['correctness','performance','code_quality','robustness','efficiency','novelty'].forEach(d => {
+        const dim = f.dimensions[d];
+        const dname = d.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase());
+        const col = dim.score >= 80 ? 'var(--gn)' : (dim.score >= 60 ? 'var(--or)' : 'var(--rd)');
+        const flagsWrap = (dim.flags && dim.flags.length > 0)
+          ? el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' }, dim.flags.map(fl => el('span', {
+              style: 'font-size:8px;padding:2px 4px;background:rgba(239,68,68,0.1);color:var(--rd);border-radius:3px;border:1px solid rgba(239,68,68,0.2)',
+              textContent: fl,
+            })))
+          : null;
+        dimsGrid.appendChild(el('div', { style: 'background:rgba(0,0,0,0.2);border:1px solid rgba(255,255,255,0.05);padding:10px;border-radius:6px' }, [
+          el('div', { style: 'display:flex;justify-content:space-between;margin-bottom:4px' }, [
+            el('span', { style: 'font-size:11px;font-weight:700;color:var(--tx2)' }, [
+              dname + ' ',
+              el('span', { style: 'color:var(--tx3);font-size:9px', textContent: `(${dim.weight})` }),
+            ]),
+            el('span', { style: `font-size:12px;font-weight:800;color:${col}`, textContent: dim.score }),
+          ]),
+          el('div', { style: 'font-size:10px;color:var(--tx3);margin-bottom:6px', textContent: dim.rationale || 'Analyzed' }),
+          flagsWrap,
+        ]));
       });
-      fhtml += '</div></div></div>';
-      html += fhtml;
+      fragment.appendChild(el('div', { className: 'rr-card', style: 'border-color:rgba(236,72,153,0.3);box-shadow:var(--glow-pk);margin-top:16px' }, [
+        el('div', { className: 'rr-header' }, [
+          el('div', { className: 'rr-model', style: 'color:var(--pk)' }, [
+            el('span', { style: 'font-size:16px', textContent: '🏅' }),
+            ' Vitalis Fitness Certificate',
+          ]),
+          el('div', { className: 'rr-meta' }, [
+            el('span', { textContent: `v${f.engine}` }),
+            el('span', { textContent: `${f.scored_at_ms}ms` }),
+          ]),
+        ]),
+        el('div', { className: 'rr-body' }, [
+          el('div', { style: 'display:flex;align-items:center;gap:16px;margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,0.05)' }, [
+            el('div', { style: `font-size:48px;font-weight:900;color:${gradeCol};line-height:1`, textContent: f.grade }),
+            el('div', null, [
+              el('div', { style: 'font-size:24px;font-weight:800;color:var(--tx1)' }, [
+                String(f.total),
+                el('span', { style: 'font-size:14px;color:var(--tx3);font-weight:600', textContent: ' / 100' }),
+              ]),
+              el('div', { style: 'font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:1px;margin-top:4px', textContent: 'Overall Fitness' }),
+            ]),
+          ]),
+          dimsGrid,
+        ]),
+      ]));
     }
 
-    // Save path + cost
-    var footer = '<div style="text-align:center;font-size:10px;color:var(--tx3);padding:10px">';
-    if (data.output_path) footer += 'Saved to: <code style="color:var(--or);font-size:10px">' + data.output_path + '</code> | ';
-    footer += 'Cost: $' + data.total_cost.toFixed(4);
-    if (data.budget) { footer += ' | Remaining: $' + data.budget.remaining.toFixed(2); updateBudgetUI(data.budget); }
-    footer += '</div>';
-    html += footer;
+    const footerChildren = [];
+    if (data.output_path) {
+      footerChildren.push('Saved to: ', el('code', { style: 'color:var(--or);font-size:10px', textContent: data.output_path }), ' | ');
+    }
+    footerChildren.push(`Cost: $${Number(data.total_cost || 0).toFixed(4)}`);
+    if (data.budget) {
+      footerChildren.push(` | Remaining: $${Number(data.budget.remaining || 0).toFixed(2)}`);
+      updateBudgetUI(data.budget);
+    }
+    fragment.appendChild(el('div', { style: 'text-align:center;font-size:10px;color:var(--tx3);padding:10px' }, footerChildren));
 
-    results.innerHTML = html;
-  } catch(e) { results.innerHTML = '<div style="text-align:center;padding:40px;color:var(--rd)">Network error: ' + e.message + '</div>'; }
+    results.replaceChildren(fragment);
+  } catch(e) {
+    results.replaceChildren(el('div', {
+      style: 'text-align:center;padding:40px;color:var(--rd)',
+      textContent: `Network error: ${e.message}`,
+    }));
+  }
   btn.disabled = false;
   btn.textContent = 'Orchestrate';
 }
-
-
 
 // ══════════════════════════════════════════════════════════════
 // RESEARCH
 // ══════════════════════════════════════════════════════════════
 function renderResearchToggles() {
-  const el = document.getElementById('researchToggles');
-  el.innerHTML = models.filter(m => ['claude','gpt','gemini','deepseek','qwen-local'].includes(m.name)).map(m => {
-    return `<button class="mtoggle on" data-model="${m.name}" onclick="this.classList.toggle('on')">${m.name}</button>`;
-  }).join('');
+  renderModelToggleGroup('researchToggles', ['claude', 'gpt', 'gemini', 'deepseek']);
 }
 function getSelectedResearchModels() { return [...document.querySelectorAll('#researchToggles .mtoggle.on')].map(b => b.dataset.model); }
 
@@ -1403,34 +1724,60 @@ async function doResearch() {
   const mods = getSelectedResearchModels();
   if (!mods.length) return alert('Select at least one model');
   const results = document.getElementById('researchResults');
-  results.innerHTML = '<div style="text-align:center;padding:40px"><div class="loading"><span></span><span></span><span></span></div><div style="margin-top:10px;font-size:12px;color:var(--tx3)">Querying ' + mods.join(', ') + '...</div></div>';
+  results.replaceChildren(el('div', { style: 'text-align:center;padding:40px' }, [
+    createLoadingDots(),
+    el('div', { style: 'margin-top:10px;font-size:12px;color:var(--tx3)', textContent: `Querying ${mods.join(', ')}...` }),
+  ]));
   try {
     const res = await fetch(API + '/api/research', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ query, models: mods }) });
     const data = await res.json();
-    results.innerHTML = '';
-    if (data.error) { results.innerHTML = `<div style="text-align:center;padding:40px;color:var(--rd)">❌ ${data.error}</div>`; return; }
+    if (data.error) {
+      results.replaceChildren(el('div', { style: 'text-align:center;padding:40px;color:var(--rd)', textContent: `❌ ${data.error}` }));
+      return;
+    }
+    const fragment = document.createDocumentFragment();
     for (const [name, info] of Object.entries(data.results || {})) {
       const c = COLORS[name] || '#94a3b8';
-      const cardId = 'rc-' + name + '-' + Date.now();
-      results.innerHTML += `<div class="rr-card" id="${cardId}"><div class="rr-header"><div class="rr-model"><span class="mp-model-dot" style="background:${c}"></span>${name.toUpperCase()}</div>
-        <div class="rr-meta"><span>${info.tokens || '?'} tok</span><span>$${(info.cost_usd||0).toFixed(4)}</span><span>${info.latency_ms||'?'}ms</span></div></div>
-        <div class="rr-body">${formatResponse(info.response)}</div></div>`;
-      // Inject button via DOM after render to safely store complex content
-      const card = document.getElementById(cardId);
-      if (card) {
-        const btn = document.createElement('button');
-        btn.className = 'ag-export-btn';
-        btn.textContent = '\ud83d\udce4 Send to Antigravity';
-        btn.dataset.agType = 'research';
-        btn.dataset.agModel = name;
-        btn.dataset.agTitle = query.substring(0, 60);
-        btn.dataset.agContent = info.response || '';
-        card.appendChild(btn);
-      }
+      const bodyEl = el('div', { className: 'rr-body' });
+      renderFormattedContent(bodyEl, info.response);
+      const exportBtn = el('button', {
+        className: 'ag-export-btn',
+        textContent: '📤 Send to Antigravity',
+        dataset: {
+          agType: 'research',
+          agModel: name,
+          agTitle: query.substring(0, 60),
+          agContent: info.response || '',
+        },
+      });
+      const card = el('div', { className: 'rr-card' }, [
+        el('div', { className: 'rr-header' }, [
+          el('div', { className: 'rr-model' }, [
+            el('span', { className: 'mp-model-dot', style: `background:${c}` }),
+            name.toUpperCase(),
+          ]),
+          el('div', { className: 'rr-meta' }, [
+            el('span', { textContent: `${info.tokens || '?'} tok` }),
+            el('span', { textContent: `$${(info.cost_usd || 0).toFixed(4)}` }),
+            el('span', { textContent: `${info.latency_ms || '?'}ms` }),
+          ]),
+        ]),
+        bodyEl,
+        exportBtn,
+      ]);
+      fragment.appendChild(card);
     }
-    if (data.research_cost !== undefined) results.innerHTML += `<div style="text-align:center;font-size:10px;color:var(--tx3);padding:8px">Research cost: $${data.research_cost.toFixed(4)} · Total spent: $${data.budget.total_spent.toFixed(4)}</div>`;
+    if (data.research_cost !== undefined) {
+      fragment.appendChild(el('div', {
+        style: 'text-align:center;font-size:10px;color:var(--tx3);padding:8px',
+        textContent: `Research cost: $${data.research_cost.toFixed(4)} · Total spent: $${data.budget.total_spent.toFixed(4)}`,
+      }));
+    }
     if (data.budget) updateBudgetUI(data.budget);
-  } catch(e) { results.innerHTML = `<div style="text-align:center;padding:40px;color:var(--rd)">Error: ${e.message}</div>`; }
+    results.replaceChildren(fragment);
+  } catch(e) {
+    results.replaceChildren(el('div', { style: 'text-align:center;padding:40px;color:var(--rd)', textContent: `Error: ${e.message}` }));
+  }
 }
 
 async function doConsensus() {
@@ -1439,21 +1786,46 @@ async function doConsensus() {
   const mods = getSelectedResearchModels();
   if (!mods.length) return alert('Select at least one model');
   const results = document.getElementById('researchResults');
-  results.innerHTML = '<div style="text-align:center;padding:40px"><div class="loading"><span></span><span></span><span></span></div><div style="margin-top:10px;font-size:12px;color:var(--tx3)">Running consensus across ' + mods.join(', ') + ' + synthesis...</div></div>';
+  results.replaceChildren(el('div', { style: 'text-align:center;padding:40px' }, [
+    createLoadingDots(),
+    el('div', { style: 'margin-top:10px;font-size:12px;color:var(--tx3)', textContent: `Running consensus across ${mods.join(', ')} + synthesis...` }),
+  ]));
   try {
     const res = await fetch(API + '/api/consensus', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ query, models: mods }) });
     const data = await res.json();
-    results.innerHTML = '';
-    if (data.error) { results.innerHTML = `<div style="text-align:center;padding:40px;color:var(--rd)">❌ ${data.error}</div>`; return; }
+    if (data.error) {
+      results.replaceChildren(el('div', { style: 'text-align:center;padding:40px;color:var(--rd)', textContent: `❌ ${data.error}` }));
+      return;
+    }
+    const fragment = document.createDocumentFragment();
     for (const [name, text] of Object.entries(data.individual || {})) {
       const c = COLORS[name] || '#94a3b8';
-      results.innerHTML += `<div class="rr-card" style="opacity:0.7"><div class="rr-header"><div class="rr-model"><span class="mp-model-dot" style="background:${c}"></span>${name.toUpperCase()}</div></div>
-        <div class="rr-body" style="max-height:150px">${formatResponse(text)}</div></div>`;
+      const bodyEl = el('div', { className: 'rr-body', style: 'max-height:150px' });
+      renderFormattedContent(bodyEl, text);
+      fragment.appendChild(el('div', { className: 'rr-card', style: 'opacity:0.7' }, [
+        el('div', { className: 'rr-header' }, el('div', { className: 'rr-model' }, [
+          el('span', { className: 'mp-model-dot', style: `background:${c}` }),
+          name.toUpperCase(),
+        ])),
+        bodyEl,
+      ]));
     }
-    if (data.consensus) results.innerHTML += `<div class="rr-card rr-consensus"><div class="rr-header"><div class="rr-model">🏆 SYNTHESIZED CONSENSUS</div>
-      <div class="rr-meta"><span>$${(data.cost_usd||0).toFixed(4)}</span></div></div><div class="rr-body">${formatResponse(data.consensus)}</div></div>`;
+    if (data.consensus) {
+      const cBody = el('div', { className: 'rr-body' });
+      renderFormattedContent(cBody, data.consensus);
+      fragment.appendChild(el('div', { className: 'rr-card rr-consensus' }, [
+        el('div', { className: 'rr-header' }, [
+          el('div', { className: 'rr-model', textContent: '🏆 SYNTHESIZED CONSENSUS' }),
+          el('div', { className: 'rr-meta' }, el('span', { textContent: `$${(data.cost_usd || 0).toFixed(4)}` })),
+        ]),
+        cBody,
+      ]));
+    }
     if (data.budget) updateBudgetUI(data.budget);
-  } catch(e) { results.innerHTML = `<div style="text-align:center;padding:40px;color:var(--rd)">Error: ${e.message}</div>`; }
+    results.replaceChildren(fragment);
+  } catch(e) {
+    results.replaceChildren(el('div', { style: 'text-align:center;padding:40px;color:var(--rd)', textContent: `Error: ${e.message}` }));
+  }
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -1464,31 +1836,35 @@ async function doCompile() {
   const status = document.getElementById('compileStatus');
   const result = document.getElementById('compileResult');
   status.textContent = 'Compiling...'; status.style.color = 'var(--or)';
-  result.innerHTML = '<div class="loading"><span></span><span></span><span></span></div>';
+  result.replaceChildren(createLoadingDots());
   try {
     const res = await fetch(API + '/api/compile', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ source: code }) });
     const data = await res.json();
     if (data.success) {
       status.textContent = `✅ Compiled (${data.compile_time_ms}ms, gate: ${data.gate_reached})`; status.style.color = 'var(--gn)';
-      result.innerHTML = `<div style="color:var(--gn);font-size:16px;font-weight:800;margin-bottom:12px">✅ Output: ${data.output}</div>
-        <div style="color:var(--tx3);font-size:11px">Gate: ${data.gate_reached} · Time: ${data.compile_time_ms}ms</div>`;
+      result.replaceChildren(
+        el('div', { style: 'color:var(--gn);font-size:16px;font-weight:800;margin-bottom:12px', textContent: `✅ Output: ${data.output}` }),
+        el('div', { style: 'color:var(--tx3);font-size:11px', textContent: `Gate: ${data.gate_reached} · Time: ${data.compile_time_ms}ms` })
+      );
     } else {
       status.textContent = `❌ Failed (gate: ${data.gate_reached})`; status.style.color = 'var(--rd)';
-      result.innerHTML = `<div style="color:var(--rd);font-weight:800;margin-bottom:8px">❌ Compilation Failed</div>
-        <div style="color:var(--tx2)">Gate: ${data.gate_reached}</div>
-        <pre style="color:var(--rd);margin-top:8px;white-space:pre-wrap">${data.error || 'Unknown error'}</pre>`;
+      result.replaceChildren(
+        el('div', { style: 'color:var(--rd);font-weight:800;margin-bottom:8px', textContent: '❌ Compilation Failed' }),
+        el('div', { style: 'color:var(--tx2)', textContent: `Gate: ${data.gate_reached}` }),
+        el('pre', { style: 'color:var(--rd);margin-top:8px;white-space:pre-wrap', textContent: data.error || 'Unknown error' })
+      );
     }
-  } catch(e) { status.textContent = '❌ Error'; status.style.color = 'var(--rd)'; result.innerHTML = `<div style="color:var(--rd)">${e.message}</div>`; }
+  } catch(e) {
+    status.textContent = '❌ Error'; status.style.color = 'var(--rd)';
+    result.replaceChildren(el('div', { style: 'color:var(--rd)', textContent: e.message }));
+  }
 }
 
 // ══════════════════════════════════════════════════════════════
 // BUILD
 // ══════════════════════════════════════════════════════════════
 function renderBuildToggles() {
-  const el = document.getElementById('buildToggles');
-  el.innerHTML = models.filter(m => ['claude','gpt','gemini','deepseek','qwen-local'].includes(m.name)).map(m => {
-    return `<button class="mtoggle on" data-model="${m.name}" onclick="this.classList.toggle('on')">${m.name}</button>`;
-  }).join('');
+  renderModelToggleGroup('buildToggles', ['claude', 'gpt', 'gemini', 'deepseek']);
 }
 
 async function doBuild() {
@@ -1500,45 +1876,61 @@ async function doBuild() {
   const results = document.getElementById('buildResults');
   const btn = document.getElementById('buildBtn');
   btn.disabled = true;
-  results.innerHTML = `<div style="text-align:center;padding:60px">
-    <div class="loading"><span></span><span></span><span></span></div>
-    <div style="margin-top:14px;font-size:14px;font-weight:700;color:var(--or)">Building with ${mods.join(', ')}...</div>
-    <div style="font-size:11px;color:var(--tx3);margin-top:4px">Each model generates → heuristic scoring → LLM review → winner selected</div>
-  </div>`;
+  results.replaceChildren(el('div', { style: 'text-align:center;padding:60px' }, [
+    createLoadingDots(),
+    el('div', { style: 'margin-top:14px;font-size:14px;font-weight:700;color:var(--or)', textContent: `Building with ${mods.join(', ')}...` }),
+    el('div', { style: 'font-size:11px;color:var(--tx3);margin-top:4px', textContent: 'Each model generates → heuristic scoring → LLM review → winner selected' }),
+  ]));
   try {
     const res = await fetch(API + '/api/build', { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ description: desc, artifact_type: type, models: mods, score: true }) });
     const data = await res.json();
-    results.innerHTML = '';
-    if (data.error) { results.innerHTML = `<div style="text-align:center;padding:40px;color:var(--rd)">❌ ${data.error}</div>`; btn.disabled = false; return; }
-    let lbHtml = `<div class="build-lb"><div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:var(--tx3);margin-bottom:10px">🏆 Leaderboard — ${data.artifact_type}</div>`;
-    data.leaderboard.forEach((a, i) => {
+    if (data.error) {
+      results.replaceChildren(el('div', { style: 'text-align:center;padding:40px;color:var(--rd)', textContent: `❌ ${data.error}` }));
+      btn.disabled = false; return;
+    }
+    const fragment = document.createDocumentFragment();
+    const lbRows = (data.leaderboard || []).map((a, i) => {
       const c = COLORS[a.provider] || '#94a3b8';
       const rank = i === 0 ? '🏆' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : ` ${i+1}`));
-      lbHtml += `<div class="build-lb-row"><div class="build-lb-rank">${rank}</div>
-        <div class="build-lb-name" style="color:${c}">${a.provider}</div>
-        <div class="build-lb-score" style="color:${c}">${a.score_total}</div>
-        <div class="build-lb-meta"><span>heuristic: ${a.score_heuristic}</span><span>${a.tokens} tok</span><span>$${a.cost.toFixed(4)}</span><span>${a.latency_ms}ms</span><span>${a.lines} lines</span></div></div>`;
+      return el('div', { className: 'build-lb-row' }, [
+        el('div', { className: 'build-lb-rank', textContent: rank }),
+        el('div', { className: 'build-lb-name', style: `color:${c}`, textContent: a.provider }),
+        el('div', { className: 'build-lb-score', style: `color:${c}`, textContent: a.score_total }),
+        el('div', { className: 'build-lb-meta' }, [
+          el('span', { textContent: `heuristic: ${a.score_heuristic}` }),
+          el('span', { textContent: `${a.tokens} tok` }),
+          el('span', { textContent: `$${Number(a.cost || 0).toFixed(4)}` }),
+          el('span', { textContent: `${a.latency_ms}ms` }),
+          el('span', { textContent: `${a.lines} lines` }),
+        ]),
+      ]);
     });
-    lbHtml += `<div style="font-size:9px;color:var(--tx3);margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">Total: $${data.total_cost.toFixed(4)} · ${data.total_tokens.toLocaleString()} tok · ${data.elapsed_s}s · Saved: ${data.output_path}</div></div>`;
-    results.innerHTML += lbHtml;
+    fragment.appendChild(el('div', { className: 'build-lb' }, [
+      el('div', { style: 'font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:var(--tx3);margin-bottom:10px', textContent: `🏆 Leaderboard — ${data.artifact_type}` }),
+      ...lbRows,
+      el('div', {
+        style: 'font-size:9px;color:var(--tx3);margin-top:8px;padding-top:8px;border-top:1px solid var(--border)',
+        textContent: `Total: $${Number(data.total_cost || 0).toFixed(4)} · ${Number(data.total_tokens || 0).toLocaleString()} tok · ${data.elapsed_s}s · Saved: ${data.output_path || ''}`,
+      }),
+    ]));
     if (data.winner && data.winner.code) {
-      let actionsHtml = `<div style="display:flex;gap:8px;">`;
-      if (data.output_path) {
-          let safePath = data.output_path.replace(/\\/g, '\\\\');
-          actionsHtml += `<button onclick="triggerNative('explorer', '${safePath}')" style="padding:4px 12px;border-radius:6px;background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.2);color:var(--cy);font-size:10px;font-weight:700;cursor:pointer" title="Open containing folder in File Explorer">📂 Folder</button>`;
-          actionsHtml += `<button onclick="triggerNative('ide', '${safePath}')" style="padding:4px 12px;border-radius:6px;background:rgba(168,51,255,0.1);border:1px solid rgba(168,51,255,0.2);color:var(--vi);font-size:10px;font-weight:700;cursor:pointer" title="Open file in VS Code">💻 IDE</button>`;
-          actionsHtml += `<button onclick="triggerNative('terminal', '${safePath}')" style="padding:4px 12px;border-radius:6px;background:rgba(0,255,170,0.1);border:1px solid rgba(0,255,170,0.2);color:var(--gn);font-size:10px;font-weight:700;cursor:pointer" title="Execute script via detached PowerShell">🚀 Term</button>`;
-      }
-      actionsHtml += `</div>`;
-      
-      results.innerHTML += `<div class="build-code"><div class="build-code-header">
-        <div style="font-weight:800;font-size:13px;color:var(--or)">🏆 Winner: ${data.winner.provider} (score: ${data.winner.score})</div>
-        <div style="font-size:10px;color:var(--tx3);display:flex;align-items:center;gap:12px">${data.winner.language} ${actionsHtml}</div></div>
-        <pre>${data.winner.code.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</pre></div>`;
+      fragment.appendChild(el('div', { className: 'build-code' }, [
+        el('div', { className: 'build-code-header' }, [
+          el('div', { style: 'font-weight:800;font-size:13px;color:var(--or)', textContent: `🏆 Winner: ${data.winner.provider} (score: ${data.winner.score})` }),
+          el('div', { style: 'font-size:10px;color:var(--tx3);display:flex;align-items:center;gap:12px' }, [
+            data.winner.language || '',
+            buildNativeActionButtons(data.output_path, null),
+          ]),
+        ]),
+        el('pre', { textContent: data.winner.code }),
+      ]));
     }
+    results.replaceChildren(fragment);
     if (data.budget) updateBudgetUI(data.budget);
-  } catch(e) { results.innerHTML = `<div style="text-align:center;padding:40px;color:var(--rd)">Error: ${e.message}</div>`; }
+  } catch(e) {
+    results.replaceChildren(el('div', { style: 'text-align:center;padding:40px;color:var(--rd)', textContent: `Error: ${e.message}` }));
+  }
   btn.disabled = false;
 }
 
@@ -1588,48 +1980,68 @@ async function refreshDashboard() {
     const activeVendors = health.active_vendors || [];
     const gpuCount = (compute.gpus || []).length;
     const gpuLabel = gpuCount > 0 ? `${gpuCount} GPU${gpuCount>1?'s':''}` : 'CPU Only';
-    document.getElementById('dashKpis').innerHTML = [
+    const kpis = [
       {val:'$'+budget.total_cost.toFixed(4), lbl:'Total Cost', c:'var(--or)', icon:'💰'},
       {val:budget.total_tokens.toLocaleString(), lbl:'Total Tokens', c:'var(--vi)', icon:'🔤'},
       {val:budget.request_count, lbl:'API Requests', c:'var(--cy)', icon:'📡'},
       {val:activeVendors.length, lbl:'Active Vendors', c:'var(--gn)', icon:'🔌'},
       {val:gpuLabel, lbl:'Compute Hardware', c:'var(--or)', icon:'⚡'},
       {val:health.vitalis || '?', lbl:'Vitalis Version', c:'var(--vi)', icon:'🧬'},
-    ].map(k => `<div class="kpi"><div style="position:absolute;top:0;left:0;right:0;height:2px;background:${k.c}"></div><span class="kpi-icon" style="color:${k.c}">${k.icon}</span><div class="kpi-val" style="color:${k.c}">${k.val}</div><div class="kpi-lbl">${k.lbl}</div></div>`).join('');
+    ].map(k => el('div', { className: 'kpi' }, [
+      el('div', { style: `position:absolute;top:0;left:0;right:0;height:2px;background:${k.c}` }),
+      el('span', { className: 'kpi-icon', style: `color:${k.c}`, textContent: k.icon }),
+      el('div', { className: 'kpi-val', style: `color:${k.c}`, textContent: k.val }),
+      el('div', { className: 'kpi-lbl', textContent: k.lbl }),
+    ]));
+    document.getElementById('dashKpis').replaceChildren(...kpis);
 
     // ── Provider Cost Breakdown ──
     const pd = document.getElementById('dashProviders');
     if (Object.keys(budget.providers).length) {
-      pd.innerHTML = Object.entries(budget.providers).map(([name,d]) => {
-        const c = COLORS[name]||'#94a3b8';
-        // Map model alias to vendor key (anthropic, openai, google, deepseek, xai, ollama)
+      const provRows = Object.entries(budget.providers).map(([name, d]) => {
+        const c = COLORS[name] || '#94a3b8';
         const n = name.toLowerCase();
         const vendorKey = (n.endsWith('-local') || n === 'codellama') ? 'ollama'
           : n.startsWith('claude') ? 'anthropic'
-          : (n.startsWith('gpt') || n.startsWith('o1') || n.startsWith('o3') || n.startsWith('o4')) ? 'openai'
+          : n.startsWith('gpt') ? 'openai'
           : n.startsWith('gemini') ? 'google'
           : n.startsWith('deepseek') ? 'deepseek'
           : n.startsWith('grok') ? 'xai'
+          : n.startsWith('llama') ? 'meta'
           : n;
         const vendorInfo = vendors[vendorKey];
-        const routeBadge = vendorKey === 'ollama'
-          ? '<span style="font-size:8px;padding:1px 4px;border-radius:3px;background:rgba(251,146,60,0.1);color:#fdba74;border:1px solid rgba(251,146,60,0.15);margin-left:4px">LOCAL</span>'
-          : (vendorInfo && vendorInfo.active)
-          ? '<span style="font-size:8px;padding:1px 4px;border-radius:3px;background:rgba(34,197,94,0.1);color:#86efac;border:1px solid rgba(34,197,94,0.12);margin-left:4px">DIRECT</span>'
-          : '<span style="font-size:8px;padding:1px 4px;border-radius:3px;background:rgba(139,92,246,0.1);color:#a78bfa;border:1px solid rgba(139,92,246,0.12);margin-left:4px">RELAY</span>';
-        return `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">
-          <span class="mp-model-dot" style="background:${c}"></span>
-          <span style="font-weight:800;font-size:12px;min-width:80px">${name}${routeBadge}</span>
-          <span class="mono" style="font-size:11px;color:var(--tx2)">${d.total_tokens} tok</span>
-          <span class="mono" style="font-size:11px;color:var(--tx2)">${d.calls} calls</span>
-          <span class="mono" style="font-size:11px;font-weight:700;color:${c}">$${d.total_cost.toFixed(4)}</span></div>`;
-      }).join('');
-    } else { pd.innerHTML = '<div style="color:var(--tx3);font-size:12px">No API calls yet</div>'; }
+        let badge;
+        if (vendorKey === 'ollama') {
+          badge = el('span', { style: 'font-size:8px;padding:1px 4px;border-radius:3px;background:rgba(251,146,60,0.1);color:#fdba74;border:1px solid rgba(251,146,60,0.15);margin-left:4px', textContent: 'LOCAL' });
+        } else if (vendorInfo && vendorInfo.active) {
+          badge = el('span', { style: 'font-size:8px;padding:1px 4px;border-radius:3px;background:rgba(34,197,94,0.1);color:#86efac;border:1px solid rgba(34,197,94,0.12);margin-left:4px', textContent: 'DIRECT' });
+        } else {
+          badge = el('span', { style: 'font-size:8px;padding:1px 4px;border-radius:3px;background:rgba(139,92,246,0.1);color:#a78bfa;border:1px solid rgba(139,92,246,0.12);margin-left:4px', textContent: 'RELAY' });
+        }
+        return el('div', { style: 'display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)' }, [
+          el('span', { className: 'mp-model-dot', style: `background:${c}` }),
+          el('span', { style: 'font-weight:800;font-size:12px;min-width:80px' }, [name, badge]),
+          el('span', { className: 'mono', style: 'font-size:11px;color:var(--tx2)', textContent: `${d.total_tokens} tok` }),
+          el('span', { className: 'mono', style: 'font-size:11px;color:var(--tx2)', textContent: `${d.calls} calls` }),
+          el('span', { className: 'mono', style: `font-size:11px;font-weight:700;color:${c}`, textContent: `$${d.total_cost.toFixed(4)}` }),
+        ]);
+      });
+      pd.replaceChildren(...provRows);
+    } else {
+      pd.replaceChildren(el('div', { style: 'color:var(--tx3);font-size:12px', textContent: 'No API calls yet' }));
+    }
     const pe = document.getElementById('dashProvenance');
-    pe.innerHTML = prov.entries.slice(-15).reverse().map(e => {
+    const provNodes = prov.entries.slice(-15).reverse().map(e => {
       const t = new Date(e.timestamp * 1000).toLocaleTimeString();
-      return `<div class="prov-row"><span style="color:var(--tx3);font-size:8.5px;min-width:70px">${t}</span><span class="prov-type" style="color:var(--or)">${e.event_type}</span><span style="color:var(--tx2)">${e.actor}</span><span class="prov-hash">${e.hash}...</span></div>`;
-    }).join('') || '<div style="color:var(--tx3);font-size:12px">No events yet</div>';
+      return el('div', { className: 'prov-row' }, [
+        el('span', { style: 'color:var(--tx3);font-size:8.5px;min-width:70px', textContent: t }),
+        el('span', { className: 'prov-type', style: 'color:var(--or)', textContent: e.event_type }),
+        el('span', { style: 'color:var(--tx2)', textContent: e.actor }),
+        el('span', { className: 'prov-hash', textContent: `${e.hash}...` }),
+      ]);
+    });
+    if (provNodes.length) pe.replaceChildren(...provNodes);
+    else pe.replaceChildren(el('div', { style: 'color:var(--tx3);font-size:12px', textContent: 'No events yet' }));
 
     // ── System Status Card ──
     const upS = health.uptime_s || 0;
@@ -1666,12 +2078,21 @@ async function refreshDashboard() {
     const mu = document.getElementById('dashModelUsage');
     if (mu && Object.keys(budget.providers).length) {
       const totalTk = Object.values(budget.providers).reduce((s,d) => s + (d.total_tokens||0), 0) || 1;
-      mu.innerHTML = Object.entries(budget.providers).map(([name,d]) => {
-        const c = COLORS[name]||'#94a3b8';
-        const pct = Math.round((d.total_tokens||0)/totalTk*100);
-        return `<div class="mu-row"><div class="mu-top"><span class="mu-name">${name}</span><span class="mu-pct" style="color:${c}">${pct}%</span></div><div class="mu-bar-bg"><div class="mu-bar-fill" style="width:${pct}%;background:${c}"></div></div></div>`;
-      }).join('');
-    } else if (mu) { mu.innerHTML = '<div style="color:var(--tx3);font-size:12px">No usage data yet</div>'; }
+      const muNodes = Object.entries(budget.providers).map(([name, d]) => {
+        const c = COLORS[name] || '#94a3b8';
+        const pct = Math.round((d.total_tokens || 0) / totalTk * 100);
+        return el('div', { className: 'mu-row' }, [
+          el('div', { className: 'mu-top' }, [
+            el('span', { className: 'mu-name', textContent: name }),
+            el('span', { className: 'mu-pct', style: `color:${c}`, textContent: `${pct}%` }),
+          ]),
+          el('div', { className: 'mu-bar-bg' }, el('div', { className: 'mu-bar-fill', style: `width:${pct}%;background:${c}` })),
+        ]);
+      });
+      mu.replaceChildren(...muNodes);
+    } else if (mu) {
+      mu.replaceChildren(el('div', { style: 'color:var(--tx3);font-size:12px', textContent: 'No usage data yet' }));
+    }
 
     // ── Memory Engine Card ──
     try {
@@ -1698,68 +2119,73 @@ async function refreshDashboard() {
       const platform = compute.platform || 'unknown';
       const platformMap = {win32:'🪟 Windows',linux:'🐧 Linux',darwin:'🍎 macOS'};
       const platformLabel = platformMap[platform] || platform;
-      
-      let html = '';
-      
-      // Left column: Platform + CPU + RAM
-      html += `<div>`;
-      html += `<div style="margin-bottom:14px">
-        <div style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--tx3);margin-bottom:6px;font-weight:800">Platform</div>
-        <div style="font-size:18px;font-weight:900;color:var(--cy)">${platformLabel}</div>
-      </div>`;
-      html += `<div style="margin-bottom:14px">
-        <div style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--tx3);margin-bottom:6px;font-weight:800">CPU</div>
-        <div style="font-size:16px;font-weight:800;color:var(--tx)">${compute.cpu_cores || '?'} cores</div>
-      </div>`;
-      html += `<div style="margin-bottom:14px">
-        <div style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--tx3);margin-bottom:6px;font-weight:800">System RAM</div>
-        <div style="font-size:16px;font-weight:800;color:${(compute.ram_gb||0)>=16?'var(--gn)':'var(--or)'}">${compute.ram_gb || '?'} GB</div>
-        <div style="margin-top:4px;height:6px;border-radius:3px;background:rgba(255,255,255,0.04);overflow:hidden">
-          <div style="height:100%;width:${Math.min((compute.ram_gb||0)/64*100,100)}%;background:linear-gradient(90deg,var(--gn),var(--cy));border-radius:3px"></div>
-        </div>
-      </div>`;
-      html += `<div>
-        <div style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--tx3);margin-bottom:6px;font-weight:800">Compute Mode</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          ${['AUTO','GPU','CPU','SPLIT'].map(m => `<span style="padding:3px 10px;border-radius:5px;font-size:10px;font-weight:800;letter-spacing:0.5px;${mode===m ? 'background:rgba(249,115,22,0.15);color:#fb923c;border:1px solid rgba(249,115,22,0.3)' : 'background:rgba(255,255,255,0.03);color:var(--tx3);border:1px solid var(--border)'}">${m}</span>`).join('')}
-        </div>
-      </div>`;
-      html += `</div>`;
-      
-      // Right column: GPU cards
-      html += `<div>`;
-      html += `<div style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--tx3);margin-bottom:8px;font-weight:800">GPU Accelerators</div>`;
+
+      const leftCol = el('div', null, [
+        el('div', { style: 'margin-bottom:14px' }, [
+          el('div', { style: 'font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--tx3);margin-bottom:6px;font-weight:800', textContent: 'Platform' }),
+          el('div', { style: 'font-size:18px;font-weight:900;color:var(--cy)', textContent: platformLabel }),
+        ]),
+        el('div', { style: 'margin-bottom:14px' }, [
+          el('div', { style: 'font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--tx3);margin-bottom:6px;font-weight:800', textContent: 'CPU' }),
+          el('div', { style: 'font-size:16px;font-weight:800;color:var(--tx)', textContent: `${compute.cpu_cores || '?'} cores` }),
+        ]),
+        el('div', { style: 'margin-bottom:14px' }, [
+          el('div', { style: 'font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--tx3);margin-bottom:6px;font-weight:800', textContent: 'System RAM' }),
+          el('div', { style: `font-size:16px;font-weight:800;color:${(compute.ram_gb||0)>=16?'var(--gn)':'var(--or)'}`, textContent: `${compute.ram_gb || '?'} GB` }),
+          el('div', { style: 'margin-top:4px;height:6px;border-radius:3px;background:rgba(255,255,255,0.04);overflow:hidden' },
+            el('div', { style: `height:100%;width:${Math.min((compute.ram_gb||0)/64*100,100)}%;background:linear-gradient(90deg,var(--gn),var(--cy));border-radius:3px` })
+          ),
+        ]),
+        el('div', null, [
+          el('div', { style: 'font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--tx3);margin-bottom:6px;font-weight:800', textContent: 'Compute Mode' }),
+          el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, ['AUTO','GPU','CPU','SPLIT'].map(m => el('span', {
+            style: `padding:3px 10px;border-radius:5px;font-size:10px;font-weight:800;letter-spacing:0.5px;${mode===m ? 'background:rgba(249,115,22,0.15);color:#fb923c;border:1px solid rgba(249,115,22,0.3)' : 'background:rgba(255,255,255,0.03);color:var(--tx3);border:1px solid var(--border)'}`,
+            textContent: m,
+          }))),
+        ]),
+      ]);
+
+      const rightCol = el('div', null, [
+        el('div', { style: 'font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--tx3);margin-bottom:8px;font-weight:800', textContent: 'GPU Accelerators' }),
+      ]);
       if (gpus.length > 0) {
         gpus.forEach(g => {
           const vramUsed = (g.vram_total_mb||0) - (g.vram_free_mb||0);
           const vramPct = g.vram_total_mb ? Math.round(vramUsed/g.vram_total_mb*100) : 0;
           const vendorIcon = g.vendor === 'nvidia' ? '💚' : (g.vendor === 'amd' ? '❤️' : (g.vendor === 'apple' ? '🍎' : '🔲'));
           const vendorBadge = (g.vendor||'unknown').toUpperCase();
-          html += `<div style="background:rgba(34,197,94,0.04);border:1px solid rgba(34,197,94,0.12);border-radius:10px;padding:12px;margin-bottom:8px">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-              <div style="font-weight:900;font-size:13px;color:var(--gn)">${vendorIcon} ${g.name || 'GPU'}</div>
-              <span style="font-size:8px;padding:2px 6px;border-radius:3px;background:rgba(34,197,94,0.1);color:#86efac;border:1px solid rgba(34,197,94,0.15);font-weight:800">${vendorBadge}</span>
-            </div>
-            ${g.vram_total_mb ? `
-            <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--tx2);margin-bottom:4px">
-              <span>VRAM: ${Math.round(g.vram_total_mb/1024*10)/10} GB</span>
-              <span>${g.vram_free_mb ? Math.round(g.vram_free_mb/1024*10)/10 + ' GB free' : ''}</span>
-            </div>
-            <div style="height:8px;border-radius:4px;background:rgba(255,255,255,0.04);overflow:hidden">
-              <div style="height:100%;width:${vramPct}%;background:linear-gradient(90deg,#22c55e,#f97316);border-radius:4px;transition:width 0.5s"></div>
-            </div>` : ''}
-            ${g.driver ? `<div style="font-size:9px;color:var(--tx3);margin-top:6px">Driver: ${g.driver}</div>` : ''}
-          </div>`;
+          const cardChildren = [
+            el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px' }, [
+              el('div', { style: 'font-weight:900;font-size:13px;color:var(--gn)', textContent: `${vendorIcon} ${g.name || 'GPU'}` }),
+              el('span', { style: 'font-size:8px;padding:2px 6px;border-radius:3px;background:rgba(34,197,94,0.1);color:#86efac;border:1px solid rgba(34,197,94,0.15);font-weight:800', textContent: vendorBadge }),
+            ]),
+          ];
+          if (g.vram_total_mb) {
+            cardChildren.push(
+              el('div', { style: 'display:flex;justify-content:space-between;font-size:10px;color:var(--tx2);margin-bottom:4px' }, [
+                el('span', { textContent: `VRAM: ${Math.round(g.vram_total_mb/1024*10)/10} GB` }),
+                el('span', { textContent: g.vram_free_mb ? `${Math.round(g.vram_free_mb/1024*10)/10} GB free` : '' }),
+              ]),
+              el('div', { style: 'height:8px;border-radius:4px;background:rgba(255,255,255,0.04);overflow:hidden' },
+                el('div', { style: `height:100%;width:${vramPct}%;background:linear-gradient(90deg,#22c55e,#f97316);border-radius:4px;transition:width 0.5s` })
+              )
+            );
+          }
+          if (g.driver) cardChildren.push(el('div', { style: 'font-size:9px;color:var(--tx3);margin-top:6px', textContent: `Driver: ${g.driver}` }));
+          rightCol.appendChild(el('div', { style: 'background:rgba(34,197,94,0.04);border:1px solid rgba(34,197,94,0.12);border-radius:10px;padding:12px;margin-bottom:8px' }, cardChildren));
         });
       } else {
-        html += `<div style="background:rgba(249,115,22,0.04);border:1px solid rgba(249,115,22,0.12);border-radius:10px;padding:16px;text-align:center">
-          <div style="font-size:24px;margin-bottom:8px">🖥️</div>
-          <div style="font-weight:800;color:var(--or);font-size:12px">CPU-Only Mode</div>
-          <div style="font-size:10px;color:var(--tx3);margin-top:4px">No GPU detected. Local inference runs on CPU.<br>Works with ${compute.ram_gb||'?'}GB RAM (16GB+ recommended)</div>
-        </div>`;
+        rightCol.appendChild(el('div', { style: 'background:rgba(249,115,22,0.04);border:1px solid rgba(249,115,22,0.12);border-radius:10px;padding:16px;text-align:center' }, [
+          el('div', { style: 'font-size:24px;margin-bottom:8px', textContent: '🖥️' }),
+          el('div', { style: 'font-weight:800;color:var(--or);font-size:12px', textContent: 'CPU-Only Mode' }),
+          el('div', { style: 'font-size:10px;color:var(--tx3);margin-top:4px' }, [
+            'No GPU detected. Local inference runs on CPU.',
+            el('br'),
+            `Works with ${compute.ram_gb||'?'}GB RAM (16GB+ recommended)`,
+          ]),
+        ]));
       }
-      html += `</div>`;
-      cpPanel.innerHTML = html;
+      cpPanel.replaceChildren(leftCol, rightCol);
     }
 
     // ── Vendor Routing Matrix ──
@@ -1767,30 +2193,35 @@ async function refreshDashboard() {
     if (vmPanel) {
       const vendorList = ['openrouter','anthropic','openai','google','deepseek','xai','ollama'];
       const vendorIcons = {openrouter:'🔀',anthropic:'🟤',openai:'🟢',google:'🔵',deepseek:'🟣',xai:'⚡',ollama:'🦙'};
-      let vmHtml = '';
+      const vmNodes = [];
       vendorList.forEach(name => {
         const v = vendors[name];
         if (!v) return;
         const active = v.active;
         const icon = vendorIcons[name] || '●';
-        vmHtml += `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">
-          <span style="font-size:16px">${icon}</span>
-          <span style="font-weight:800;font-size:12px;min-width:80px;color:${active?'var(--tx)':'var(--tx3)'}">${name}</span>
-          <span style="margin-left:auto;font-size:9px;padding:2px 8px;border-radius:4px;font-weight:800;${active?'background:rgba(34,197,94,0.1);color:#86efac;border:1px solid rgba(34,197,94,0.12)':'background:rgba(100,116,139,0.08);color:var(--tx3);border:1px solid var(--border)'}">${active?'● ACTIVE':'○ INACTIVE'}</span>
-        </div>`;
+        vmNodes.push(el('div', { style: 'display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)' }, [
+          el('span', { style: 'font-size:16px', textContent: icon }),
+          el('span', { style: `font-weight:800;font-size:12px;min-width:80px;color:${active?'var(--tx)':'var(--tx3)'}`, textContent: name }),
+          el('span', {
+            style: `margin-left:auto;font-size:9px;padding:2px 8px;border-radius:4px;font-weight:800;${active?'background:rgba(34,197,94,0.1);color:#86efac;border:1px solid rgba(34,197,94,0.12)':'background:rgba(100,116,139,0.08);color:var(--tx3);border:1px solid var(--border)'}`,
+            textContent: active ? '● ACTIVE' : '○ INACTIVE',
+          }),
+        ]));
       });
-      // IDE targets
       try {
         const ideRes = await fetch(API+'/api/ide-targets');
         const ideData = await ideRes.json();
         if (ideData.targets && ideData.targets.length) {
-          vmHtml += `<div style="margin-top:12px;padding-top:8px;border-top:1px solid var(--border)">
-            <div style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--tx3);margin-bottom:8px;font-weight:800">IDE Export Targets</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">${ideData.targets.map(t => `<span style="padding:3px 8px;border-radius:5px;font-size:10px;font-weight:700;background:rgba(99,102,241,0.08);color:#a5b4fc;border:1px solid rgba(99,102,241,0.15)">${t}</span>`).join('')}</div>
-          </div>`;
+          vmNodes.push(el('div', { style: 'margin-top:12px;padding-top:8px;border-top:1px solid var(--border)' }, [
+            el('div', { style: 'font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--tx3);margin-bottom:8px;font-weight:800', textContent: 'IDE Export Targets' }),
+            el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, ideData.targets.map(t => el('span', {
+              style: 'padding:3px 8px;border-radius:5px;font-size:10px;font-weight:700;background:rgba(99,102,241,0.08);color:#a5b4fc;border:1px solid rgba(99,102,241,0.15)',
+              textContent: t,
+            }))),
+          ]));
         }
       } catch(ie) {}
-      vmPanel.innerHTML = vmHtml;
+      vmPanel.replaceChildren(...vmNodes);
     }
 
   } catch(e) { console.error(e); }
@@ -1835,7 +2266,11 @@ async function doSelfImprove() {
   
   btn.disabled = true;
   btn.textContent = '⏳ Analyzing...';
-  results.innerHTML = '<div style="text-align:center;padding:40px"><div class="loading"><span></span><span></span><span></span></div><div style="margin-top:12px;font-size:13px;color:var(--or);font-weight:700;">AI is generating patches...</div><div style="font-size:11px;color:var(--tx3);margin-top:6px;">This may take 10-30 seconds depending on model.</div></div>';
+  results.replaceChildren(el('div', { style: 'text-align:center;padding:40px' }, [
+    createLoadingDots(),
+    el('div', { style: 'margin-top:12px;font-size:13px;color:var(--or);font-weight:700;', textContent: 'AI is generating patches...' }),
+    el('div', { style: 'font-size:11px;color:var(--tx3);margin-top:6px;', textContent: 'This may take 10-30 seconds depending on model.' }),
+  ]));
   
   const body = { instruction, model };
   if (target) body.file = target;
@@ -1848,25 +2283,30 @@ async function doSelfImprove() {
     const data = await res.json();
     
     if (data.ok) {
-      results.innerHTML = `<div class="rr-card" style="border-color:rgba(34,197,94,0.3);box-shadow:0 0 30px rgba(34,197,94,0.1);">
-        <div class="rr-header">
-          <div class="rr-model" style="color:var(--gn);font-size:16px;">✅ Patch Applied Successfully</div>
-          <div class="rr-meta"><span>${data.patches_applied}/${data.patches_total} patches</span><span>$${(data.cost_usd || 0).toFixed(4)}</span></div>
-        </div>
-        <div class="rr-body" style="font-size:13px;line-height:1.8;">
-          <strong>Status:</strong> ${escapeHtml(data.status)}<br>
-          <strong>File:</strong> <code style="color:var(--or);background:rgba(249,115,22,0.06);padding:2px 8px;border-radius:4px;">${escapeHtml(data.file)}</code><br>
-          <strong>Instruction:</strong> ${escapeHtml(instruction)}
-        </div>
-      </div>`;
+      results.replaceChildren(el('div', { className: 'rr-card', style: 'border-color:rgba(34,197,94,0.3);box-shadow:0 0 30px rgba(34,197,94,0.1);' }, [
+        el('div', { className: 'rr-header' }, [
+          el('div', { className: 'rr-model', style: 'color:var(--gn);font-size:16px;', textContent: '✅ Patch Applied Successfully' }),
+          el('div', { className: 'rr-meta' }, [
+            el('span', { textContent: `${data.patches_applied}/${data.patches_total} patches` }),
+            el('span', { textContent: `$${(data.cost_usd || 0).toFixed(4)}` }),
+          ]),
+        ]),
+        el('div', { className: 'rr-body', style: 'font-size:13px;line-height:1.8;' }, [
+          el('strong', { textContent: 'Status: ' }), String(data.status || ''), el('br'),
+          el('strong', { textContent: 'File: ' }),
+          el('code', { style: 'color:var(--or);background:rgba(249,115,22,0.06);padding:2px 8px;border-radius:4px;', textContent: data.file || '' }),
+          el('br'),
+          el('strong', { textContent: 'Instruction: ' }), instruction,
+        ]),
+      ]));
     } else {
-      results.innerHTML = `<div class="rr-card" style="border-color:rgba(239,68,68,0.3);">
-        <div class="rr-header"><div class="rr-model" style="color:var(--rd);">❌ Patch Failed</div></div>
-        <div class="rr-body" style="color:var(--rd);">${escapeHtml(data.error)}</div>
-      </div>`;
+      results.replaceChildren(el('div', { className: 'rr-card', style: 'border-color:rgba(239,68,68,0.3);' }, [
+        el('div', { className: 'rr-header' }, el('div', { className: 'rr-model', style: 'color:var(--rd);', textContent: '❌ Patch Failed' })),
+        el('div', { className: 'rr-body', style: 'color:var(--rd);', textContent: data.error || 'Unknown error' }),
+      ]));
     }
   } catch(e) {
-    results.innerHTML = `<div style="text-align:center;padding:40px;color:var(--rd);">Network error: ${e.message}</div>`;
+    results.replaceChildren(el('div', { style: 'text-align:center;padding:40px;color:var(--rd);', textContent: `Network error: ${e.message}` }));
   }
   
   btn.disabled = false;
@@ -1947,18 +2387,27 @@ async function refreshTraceHUD() {
     const hc = document.getElementById('hitlContainer');
     if (hc) {
       if (!dataH.pending || dataH.pending.length === 0) {
-        hc.innerHTML = '<div style="color:var(--tx3);font-size:12px;text-align:center;padding:20px;">System is fully autonomous right now.</div>';
+        hc.replaceChildren(el('div', { style: 'color:var(--tx3);font-size:12px;text-align:center;padding:20px;', textContent: 'System is fully autonomous right now.' }));
       } else {
-        hc.innerHTML = dataH.pending.map(p => `
-          <div style="background:rgba(239,68,68,0.1);border:1px solid var(--rd);border-radius:8px;padding:12px;font-size:12px;">
-            <div style="font-weight:800;color:var(--rd);margin-bottom:6px;">⚠️ ${p.action}</div>
-            <div style="color:var(--tx);margin-bottom:12px;">${p.details}</div>
-            <div style="display:flex;gap:8px;">
-              <button onclick="resolveHITL('${p.id}', true)" style="flex:1;background:var(--gn);color:#000;border:none;border-radius:6px;padding:6px;font-weight:800;cursor:pointer;">APPROVE</button>
-              <button onclick="resolveHITL('${p.id}', false)" style="flex:1;background:transparent;border:1px solid var(--rd);color:var(--rd);border-radius:6px;padding:6px;font-weight:800;cursor:pointer;">REJECT</button>
-            </div>
-          </div>
-        `).join('');
+        const hitlCards = dataH.pending.map(p => el('div', {
+          style: 'background:rgba(239,68,68,0.1);border:1px solid var(--rd);border-radius:8px;padding:12px;font-size:12px;',
+        }, [
+          el('div', { style: 'font-weight:800;color:var(--rd);margin-bottom:6px;', textContent: `⚠️ ${p.action || ''}` }),
+          el('div', { style: 'color:var(--tx);margin-bottom:12px;', textContent: p.details || '' }),
+          el('div', { style: 'display:flex;gap:8px;' }, [
+            el('button', {
+              style: 'flex:1;background:var(--gn);color:#000;border:none;border-radius:6px;padding:6px;font-weight:800;cursor:pointer;',
+              dataset: { hitlId: p.id, hitlApproved: 'true' },
+              textContent: 'APPROVE',
+            }),
+            el('button', {
+              style: 'flex:1;background:transparent;border:1px solid var(--rd);color:var(--rd);border-radius:6px;padding:6px;font-weight:800;cursor:pointer;',
+              dataset: { hitlId: p.id, hitlApproved: 'false' },
+              textContent: 'REJECT',
+            }),
+          ]),
+        ]));
+        hc.replaceChildren(...hitlCards);
       }
     }
     
@@ -1968,20 +2417,19 @@ async function refreshTraceHUD() {
     const tc = document.getElementById('traceContainer');
     if (tc && document.getElementById('panel-trace').classList.contains('active')) {
       if (!dataT.traces || dataT.traces.length === 0) {
-        tc.innerHTML = '<div style="color:var(--tx3);font-size:12px;text-align:center;padding:20px;">No execution traces available.</div>';
+        tc.replaceChildren(el('div', { style: 'color:var(--tx3);font-size:12px;text-align:center;padding:20px;', textContent: 'No execution traces available.' }));
       } else {
-        tc.innerHTML = dataT.traces.map(t => {
-          let badgeColor = t.status === 'completed' ? 'var(--gn)' : (t.status === 'failed' ? 'var(--rd)' : 'var(--cy)');
-          return `
-          <div style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:12px;">
-            <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
-              <span style="font-weight:800;color:var(--tx);">${t.task}</span>
-              <span style="color:${badgeColor};font-weight:800;font-size:10px;text-transform:uppercase;">[${t.status}]</span>
-            </div>
-            <div style="color:var(--tx3);font-size:10px;font-family:'JetBrains Mono',monospace;">ID: ${t.id} · Steps: ${t.steps}</div>
-          </div>
-          `;
-        }).join('');
+        const traceNodes = dataT.traces.map(t => {
+          const badgeColor = t.status === 'completed' ? 'var(--gn)' : (t.status === 'failed' ? 'var(--rd)' : 'var(--cy)');
+          return el('div', { style: 'background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:12px;' }, [
+            el('div', { style: 'display:flex;justify-content:space-between;margin-bottom:4px;' }, [
+              el('span', { style: 'font-weight:800;color:var(--tx);', textContent: t.task || '' }),
+              el('span', { style: `color:${badgeColor};font-weight:800;font-size:10px;text-transform:uppercase;`, textContent: `[${t.status}]` }),
+            ]),
+            el('div', { style: "color:var(--tx3);font-size:10px;font-family:'JetBrains Mono',monospace;", textContent: `ID: ${t.id} · Steps: ${t.steps}` }),
+          ]);
+        });
+        tc.replaceChildren(...traceNodes);
       }
     }
   } catch(e) {}

@@ -1,2 +1,14 @@
-# The Forge — Dependencies
-# Zero heavy dependencies. Pure Python + Vitalis CLI integration.
+# The Forge v2.6.0 - Python Dependencies
+# Core engine, HTTP server, CLI, MCP server, and pure-Python .sl fallback
+# run on the Python 3.12+ standard library with zero mandatory runtime packages.
+
+# Optional runtime extras (uncomment or install as needed):
+# psutil>=6.1.0,<7.0.0          # Cross-platform CPU / RAM telemetry
+# faster-whisper>=1.1.0,<2.0.0  # Local GPU voice-to-text (/api/transcribe)
+# torch>=2.5.0,<3.0.0           # CUDA memory management for local STT
+# pystray>=0.19.5,<1.0.0        # System tray icon (forge_desktop.py)
+# pillow>=11.0.0,<12.0.0        # Tray icon rendering (forge_desktop.py)
+# plyer>=2.1.0,<3.0.0           # Desktop toast notifications (forge_desktop.py)
+
+# Development & CI testing:
+# pytest>=8.3.0,<9.0.0

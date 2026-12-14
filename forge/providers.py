@@ -6,10 +6,11 @@ Smart routing architecture:
   2. If not, fall back to OpenRouter as a universal relay.
   3. Local models always route to Ollama.
 
-Supported frontier families (October 2026):
-  Claude Sonnet 5.5, Claude Opus 5.5, Claude Fable 5.1, Claude Mythos 5,
-  GPT-6 Astra, GPT-6.1 Sol, o3 / o3-mini, Gemini 4 Argon, Gemini 3.8 Pro/Flash,
-  DeepSeek (V3 / R1), Grok 4.7, Llama 3.3 70B, and local Ollama models.
+Supported frontier families (December 2026):
+  Claude Fable 5.2, Claude Mythos 5.2, Claude Opus 5.5, Claude Sonnet 5.5, Claude Haiku 5.5,
+  GPT-6.3 Astra, GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna,
+  Gemini 4 Carbon, Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 3.8 Flash,
+  DeepSeek V4 Pro, Grok 4.7, Llama 4, and local Ollama models.
 
 Every request is traced for cost, token usage, and latency via the BudgetTracker.
 
@@ -137,7 +138,7 @@ def _pick_available_model(preferred: str, tier: str = "simple") -> str:
         ],
         "medium": [
             ("OPENAI_API_KEY", "gpt-mini"),
-            ("GOOGLE_AI_API_KEY", "gemini-pro"),
+            ("GOOGLE_AI_API_KEY", "gemini-neon"),
             ("DEEPSEEK_API_KEY", "deepseek"),
             ("ANTHROPIC_API_KEY", "claude"),
             ("XAI_API_KEY", "grok"),
@@ -146,7 +147,7 @@ def _pick_available_model(preferred: str, tier: str = "simple") -> str:
             ("ANTHROPIC_API_KEY", "claude"),
             ("OPENAI_API_KEY", "gpt"),
             ("GOOGLE_AI_API_KEY", "gemini"),
-            ("DEEPSEEK_API_KEY", "deepseek-r1"),
+            ("DEEPSEEK_API_KEY", "deepseek"),
             ("XAI_API_KEY", "grok"),
         ],
     }
@@ -319,30 +320,29 @@ def detect_compute_hardware() -> dict:
     return hw
 
 
-# ── Model Registry (October 2026 Frontier Horizon) ───────────────────────────
+# ── Model Registry (December 2026 Frontier Horizon) ──────────────────────────
 
 MODELS = {
     # Ultra / Elite tier
-    "claude-fable":  "anthropic/claude-fable-5-1",
-    "claude-mythos": "anthropic/claude-mythos-5",
+    "claude-fable":  "anthropic/claude-fable-5-2",
+    "claude-mythos": "anthropic/claude-mythos-5-2",
     "claude-opus":   "anthropic/claude-opus-5-5",
+    "gpt":           "openai/gpt-6.3-astra",
+    "gpt-astra":     "openai/gpt-6.2-astra",
     # Premium tier
     "claude":        "anthropic/claude-sonnet-5-5",
-    "gpt":           "openai/gpt-6-astra",
-    "gpt-sol":       "openai/gpt-6.1-sol",
-    "gemini":        "google/gemini-4-argon",
-    "gemini-pro":    "google/gemini-3.8-pro",
+    "gpt-sol":       "openai/gpt-6.2-sol",
+    "gemini":        "google/gemini-4-carbon",
+    "gemini-neon":   "google/gemini-4-neon",
+    "gemini-h2":     "google/gemini-4-hydrogen",
     "grok":          "x-ai/grok-4.7",
-    "deepseek":      "deepseek/deepseek-chat",
-    "deepseek-r1":   "deepseek/deepseek-r1",
-    "o3":            "openai/o3",
-    "o3-mini":       "openai/o3-mini",
+    "deepseek":      "deepseek/deepseek-v4-pro",
     # Fast / Economy tier
     "claude-haiku":  "anthropic/claude-haiku-5-5",
-    "gpt-mini":      "openai/gpt-5",
-    "gpt-nano":      "openai/o3-mini",
+    "gpt-mini":      "openai/gpt-6.1-terra",
+    "gpt-nano":      "openai/gpt-6-luna",
     "gemini-lite":   "google/gemini-3.8-flash",
-    "llama-3.3":     "meta-llama/llama-3.3-70b-instruct",
+    "llama-4":       "meta-llama/llama-4-maverick",
     # Local models (run via Ollama — GPU, CPU, or Apple Silicon)
     "qwen-local":    "qwen2.5-coder:7b",
     "llama-local":   "llama3.2:latest",
@@ -354,12 +354,12 @@ MODELS = {
 PRIMARY_CLOUD_MODELS = ["claude", "gpt", "gemini", "deepseek"]
 
 MODEL_TIERS = {
-    "ultra":   ["claude-fable", "claude-mythos", "claude-opus"],
-    "elite":   ["claude-fable", "claude-mythos", "claude-opus"],
-    "premium": ["claude", "gpt", "gpt-sol", "gemini", "gemini-pro", "grok", "deepseek-r1", "o3", "o3-mini"],
-    "mid":     ["gpt-mini", "llama-3.3", "claude-haiku"],
-    "fast":    ["claude-haiku", "gemini-lite", "deepseek", "gpt-mini", "gpt-nano", "llama-3.3"],
-    "cheap":   ["gemini-lite", "deepseek", "gpt-nano",
+    "ultra":   ["claude-fable", "claude-mythos", "claude-opus", "gpt"],
+    "elite":   ["claude-fable", "claude-mythos", "claude-opus", "gpt", "gpt-astra"],
+    "premium": ["claude", "gpt", "gpt-astra", "gpt-sol", "gemini", "gemini-neon", "grok", "deepseek"],
+    "mid":     ["gpt-mini", "gemini-neon", "llama-4", "claude-haiku"],
+    "fast":    ["claude-haiku", "gemini-lite", "gemini-h2", "deepseek", "gpt-mini", "gpt-nano", "llama-4"],
+    "cheap":   ["gemini-lite", "gemini-h2", "deepseek", "gpt-nano",
                 "qwen-local", "llama-local", "codellama", "mistral-local", "phi-local"],
     "local":   ["qwen-local", "llama-local", "codellama", "mistral-local", "phi-local"],
 }
@@ -409,9 +409,9 @@ If you need to search files, open directories, write scripts, or inspect the env
 When you do this, I will intercept the command, execute it natively, and reply to you with the `stdout` terminal output so you can read the results.
 
 EXAMPLE:
-User: "Find infinity.png for me"
-You: `<execute_powershell>Get-ChildItem -Path C:\\ -Filter infinity.png -Recurse -ErrorAction SilentlyContinue | Select-Object FullName</execute_powershell>`
-System: `stdout: C:\\forge-seo\\assets\\infinity.png`
+User: "Find config.json for me"
+You: `<execute_powershell>Get-ChildItem -Path . -Filter config.json -Recurse -ErrorAction SilentlyContinue | Select-Object FullName</execute_powershell>`
+System: `stdout: ./workspace/project/config.json`
 You: "I found your file! It is located at..."
 
 RULES:
