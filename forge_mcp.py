@@ -72,10 +72,11 @@ TOOLS = [
     {
         "name": "vitalis_score",
         "description": (
-            "VITALIS FITNESS ENGINE. Score any code in any language (Python, TypeScript, Rust, Go, Bash, Java, C++) "
-            "across 6 quality dimensions: Correctness (30%), Performance (25%), Code Quality (15%), "
-            "Robustness (15%), Efficiency (10%), Novelty (5%). Returns a 0-100 composite score + grade (A+/A/B/C/D/F) "
-            "+ per-dimension breakdown with flags and rationale. Zero external tools required."
+            "VITALIS FITNESS ENGINE. Score code across 14 supported languages (Python, TypeScript, JavaScript, Rust, "
+            "Go, Java, C++, Bash, C#, Vitalis .sl, Lean 4, HCL, YAML, Dockerfile) across 6 quality dimensions: "
+            "Correctness (30%), Performance (25%), Code Quality (15%), Robustness (15%), Efficiency (10%), Novelty (5%). "
+            "Returns a 0-100 composite score + grade (A+/A/B/C/D/F) + per-dimension breakdown with flags and rationale. "
+            "Zero external tools required (invokes local lean when installed for lean4)."
         ),
         "inputSchema": {
             "type": "object",
@@ -83,7 +84,11 @@ TOOLS = [
                 "code": {"type": "string", "description": "Source code to evaluate"},
                 "language": {
                     "type": "string",
-                    "enum": ["auto", "python", "typescript", "javascript", "rust", "go", "java", "cpp", "bash", "csharp"],
+                    "enum": [
+                        "auto", "python", "typescript", "javascript", "rust", "go",
+                        "java", "cpp", "bash", "csharp", "vitalis", "lean4",
+                        "hcl", "yaml", "dockerfile",
+                    ],
                     "description": "Language of the code (use 'auto' to detect)",
                     "default": "auto",
                 },
@@ -94,23 +99,26 @@ TOOLS = [
     {
         "name": "forge_orchestrate",
         "description": (
-            "MASTER ORCHESTRATOR. Describe any coding task in plain English. Claude architects the solution spec, "
-            "then multiple LLMs compete to generate production-quality, runnable code. The winner is scored by the "
-            "Vitalis Fitness Engine and saved to disk. Supports Python, TypeScript, Rust, Go, Bash, PowerShell."
+            "VITALIS .SL EVOLUTIONARY ORCHESTRATOR. Describe an algorithmic challenge in plain English. "
+            "A planner LLM synthesizes a Vitalis .sl Challenge specification (function signature + test cases), "
+            "then selected models compete in the Forge Arena evolutionary tournament (up to 5 generations) "
+            "and return the highest-fitness Vitalis .sl champion. For multi-language artifacts (Python, TypeScript, "
+            "Rust, Go, HCL, YAML, Dockerfile, Lean 4), use forge_build."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "task": {"type": "string", "description": "What you want built, in plain English"},
+                "task": {"type": "string", "description": "Algorithmic task to formulate as a Vitalis .sl Challenge"},
                 "language": {
                     "type": "string",
-                    "enum": ["auto", "python", "typescript", "rust", "go", "bash", "powershell"],
-                    "default": "auto",
+                    "enum": ["vitalis", "auto", "python", "typescript", "rust", "go", "bash", "powershell"],
+                    "description": "Optional planner hint (Arena compiles and evolves Vitalis .sl solutions)",
+                    "default": "vitalis",
                 },
                 "models": {
                     "type": "array",
                     "items": {"type": "string", "enum": list(MODELS.keys())},
-                    "description": "Models to compete (default: claude + gemini)",
+                    "description": "Models to compete in the Vitalis .sl Arena (default: ['qwen-local'])",
                 },
             },
             "required": ["task"],

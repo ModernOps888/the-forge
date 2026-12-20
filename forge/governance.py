@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import os
 import re
 import threading
 import time
@@ -555,10 +556,15 @@ _chain: Optional[ProvenanceChain] = None
 _policy: Optional[PolicyEngine] = None
 
 
+def _resolve_default_provenance_path() -> Path:
+    env_path = os.environ.get("FORGE_PROVENANCE_PATH", "").strip()
+    return Path(env_path) if env_path else _DEFAULT_PROVENANCE_PATH
+
+
 def get_provenance() -> ProvenanceChain:
     global _chain
     if _chain is None:
-        _chain = ProvenanceChain.load_from_disk(_DEFAULT_PROVENANCE_PATH)
+        _chain = ProvenanceChain.load_from_disk(_resolve_default_provenance_path())
     return _chain
 
 

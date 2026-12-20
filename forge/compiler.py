@@ -37,23 +37,68 @@ _ffi: Optional[object] = None          # vitalis_ffi module
 _ffi_ready: Optional[bool] = None      # None = untested, True/False = result
 _evo_store: dict[str, list[tuple[str, float]]] = {}  # pure-Python evo fallback store
 
-_raw_vitalis_root = os.getenv("VITALIS_ROOT", "").strip()
-VITALIS_ROOT = Path(_raw_vitalis_root) if _raw_vitalis_root else None
+def _platform_lib_name(platform: Optional[str] = None) -> str:
+    """Return the native Vitalis shared library filename for the target OS."""
+    plat = (platform or sys.platform).lower()
+    if plat.startswith("win") or plat in ("nt", "cygwin", "msys"):
+        return "vitalis.dll"
+    if plat == "darwin":
+        return "libvitalis.dylib"
+    return "libvitalis.so"
+
+
+def _detect_vitalis_root(
+    env_root: Optional[str] = None,
+    repo_root: Optional[Path] = None,
+    platform: Optional[str] = None,
+) -> Optional[Path]:
+    """Resolve VITALIS_ROOT from env var or auto-detect ./vitalis and ../vitalis siblings."""
+    raw = (os.getenv("VITALIS_ROOT", "") if env_root is None else env_root).strip()
+    if raw:
+        return Path(raw)
+
+    base = (repo_root or Path(__file__).resolve().parent.parent).resolve()
+    cwd = Path.cwd().resolve()
+    lib_name = _platform_lib_name(platform)
+    candidates = [
+        base / "vitalis",
+        base.parent / "vitalis",
+        cwd / "vitalis",
+        cwd.parent / "vitalis",
+    ]
+    seen: set[Path] = set()
+    for cand in candidates:
+        resolved = cand.resolve()
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if not resolved.is_dir():
+            continue
+        if (
+            (resolved / "Cargo.toml").is_file()
+            or (resolved / "target" / "release" / lib_name).is_file()
+            or (resolved / "target" / "debug" / lib_name).is_file()
+        ):
+            return resolved
+    return None
+
+
+VITALIS_ROOT = _detect_vitalis_root()
 VITALIS_CARGO = (VITALIS_ROOT / "Cargo.toml") if VITALIS_ROOT else None
 
 
 def _ensure_ffi() -> bool:
-    """Lazy-load the Vitalis FFI wrapper. Returns True if DLL available."""
+    """Lazy-load the Vitalis FFI wrapper. Returns True if shared library is available."""
     global _ffi, _ffi_ready
     if _ffi_ready is not None:
         return _ffi_ready
     try:
         from . import vitalis_ffi as v
-        ver = v.version()           # smoke-test: raises if DLL missing/broken
+        ver = v.version()           # smoke-test: raises if shared library missing/broken
         _ffi = v
         _ffi_ready = True
         dll_size_mb = _dll_size_mb()
-        print(f"[Forge] ✅  Vitalis FFI → {ver}  ({dll_size_mb}MB DLL, FFI mode active)")
+        print(f"[Forge] Vitalis FFI -> {ver} ({dll_size_mb}MB lib, FFI mode active)", file=sys.stderr)
     except Exception:
         _ffi_ready = False
     return _ffi_ready
@@ -68,11 +113,36 @@ def _dll_size_mb() -> int:
         except OSError:
             pass
     if VITALIS_ROOT:
+        lib_name = _platform_lib_name()
         for suffix in ("release", "debug"):
-            p = VITALIS_ROOT / "target" / suffix / "vitalis.dll"
+            p = VITALIS_ROOT / "target" / suffix / lib_name
             if p.exists():
                 return p.stat().st_size // 1024 // 1024
     return 0
+
+
+_PY_FALLBACK_HELPERS_RE = re.compile(r"\b(?:insertion_sort|merge_sorted|array_concat)\s*\(")
+_MAIN_FN_RE = re.compile(r"\bfn\s+main\s*\([^)]*\)(?:\s*->\s*([^\s{]+))?")
+
+
+def _requires_py_fallback(source: str) -> bool:
+    """Return True when .sl source needs the pure-Python fallback evaluator.
+
+    Native `slang_compile_and_run` FFI returns scalar `i64` from `fn main() -> i64`.
+    Library-only snippets (no `fn main`), array/string return challenges (`-> [i64]`),
+    and Forge built-in array helpers execute via the sandboxed Python fallback.
+    """
+    if _PY_FALLBACK_HELPERS_RE.search(source):
+        return True
+    m = _MAIN_FN_RE.search(source)
+    if not m:
+        return True
+    ret_type = (m.group(1) or "i64").strip()
+    if ret_type not in ("i64", "i32", "int", "bool"):
+        return True
+    if "[i64]" in source or "[f64]" in source:
+        return True
+    return False
 
 
 # ── Built-in Pure-Python .sl Compiler & Sandboxed Evaluator Fallback ─────────
@@ -1001,6 +1071,8 @@ def compile_and_run(source_code: str, timeout_seconds: float = 30.0) -> Compilat
             compile_time_ms=(time.perf_counter() - t0) * 1000,
         )
 
+    if _requires_py_fallback(source_code):
+        return _py_run(source_code, timeout_seconds)
     if os.getenv("VITALIS_ISOLATED", "0") == "1":
         return _cli_run(source_code, timeout_seconds)
     return _ffi_run(source_code, timeout_seconds) if _ensure_ffi() else _cli_run(source_code, timeout_seconds)
@@ -1074,6 +1146,8 @@ def benchmark_execution(source_code: str, runs: int = 30, timeout_per_run: float
     Execute source N times, return wall-clock times (ms).
     FFI: <5ms per call. CLI: ~400ms per call. Python fallback: <1ms per call.
     """
+    if _requires_py_fallback(source_code):
+        return _py_bench(source_code, runs, timeout_per_run)
     return _ffi_bench(source_code, runs, timeout_per_run) if _ensure_ffi() else _cli_bench(source_code, runs, timeout_per_run)
 
 

@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "the-forge"
+version = "2.6.1"
+description = "Multi-Agent Code Evolution Platform and Agent Factory with Vitalis .sl Compiler Integration"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12"
+authors = [
+    { name = "ModernOps888" },
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+]
+desktop = [
+    "pystray>=0.19.5,<1.0.0",
+    "pillow>=11.0.0,<12.0.0",
+    "plyer>=2.1.0,<3.0.0",
+]
+telemetry = [
+    "psutil>=6.1.0,<7.0.0",
+]
+
+[project.scripts]
+forge = "forge_cli:main"
+forge-server = "forge_server:main"
+forge-mcp = "forge_mcp:main"
+
+[tool.setuptools]
+py-modules = ["forge_cli", "forge_server", "forge_mcp", "forge_desktop"]
+
+[tool.setuptools.packages.find]
+include = ["forge*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

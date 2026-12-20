@@ -1,7 +1,7 @@
-# The Forge — Enterprise Architecture Document
+# The Forge: Enterprise Architecture Document
 
-**Version:** 2.5.0  
-**Date:** 2026-10-23  
+**Version:** 2.6.1  
+**Date:** 2026-12-20  
 **Classification:** Architecture Reference  
 **Author:** Principal AI Systems Architect  
 
@@ -9,17 +9,16 @@
 
 ## 1. Executive Summary
 
-The Forge is a **compiler-powered agentic evolution platform** that orchestrates multiple Large Language Models (LLMs) in competitive code tournaments and an autonomous 18-type Agent Factory. Solutions are compiled through the Vitalis 7-gate pipeline (native Rust FFI, CLI, or sandboxed pure-Python `.sl` interpreter), benchmarked with statistical rigor, and evolved through **KLS Stochastic Localization** and biologically-inspired operators — producing code that exceeds the capability of any individual model.
+The Forge is a **zero-mandatory-dependency Python 3.12+ multi-LLM orchestration, Agent Factory, and evolutionary `.sl` code tournament platform**. Solutions are compiled through the Vitalis 7-gate pipeline (native Rust FFI, Cargo CLI, or AST-sandboxed pure-Python `.sl` worker fallback), benchmarked with real multi-run statistics, and evolved through **KLS Stochastic Localization** and biologically-inspired operators.
 
-**Key Differentiator:** The Vitalis compiler pipeline serves as an impartial, deterministic arbiter — providing type safety, capability sandboxing, and sub-millisecond statistical evaluation that no other agent framework offers.
+**Key Differentiator:** Deterministic compilation, AST/policy governance, and multi-run statistical evaluation act as an impartial arbiter across competing LLMs without requiring third-party Python runtime dependencies.
 
-**Core Metrics:**
-- Compile + execute latency: **<5ms** (FFI mode) / **<2ms** (sandboxed pure-Python `.sl` fallback) / ~400ms (CLI mode)
-- Statistical benchmark: **Welford online stats** with Student's $t$ 95% CI, Welch's $t$-test, MAD outlier detection, and **KLS / Poincaré spectral diagnostics** (`kls_spectral_diagnostics`)
-- Selection math: **KLS Stochastic Localization Tilt Selection** (`stochastic_localization_select`), Boltzmann, Bayesian UCB1, quantum annealing, and **Multi-Trajectory Dead-End Pruning**
-- Evolution: **8 operators** — 3 crossover (`uniform`, `single_point`, `ast_aware`) + 5 mutation operators with Lévy flight magnitudes and structural loop/index invariant protection
-- Agent Factory: **18 artifact types** across 9 languages (including `lean4_proof` for kernel-trust-level-zero Lean 4 formal proofs) with policy-governed auto-deployment and Marketplace publishing
-- Governance: **SHA-256 hash-chained provenance**, 10-policy AST-aware `PolicyEngine`, and thread-safe `CircuitBreaker`
+**Core Implemented Capabilities (v2.6.1):**
+- **Compiler pipeline (3-tier):** Native Vitalis FFI (`vitalis.dll` on Windows, `libvitalis.so` on Linux, `libvitalis.dylib` on macOS; auto-detected from `VITALIS_ROOT`, `VITALIS_LIB_PATH`, `./vitalis`, or `../vitalis`), Vitalis Cargo CLI (`~400ms`), and built-in AST-sandboxed `python -I` worker fallback (`<2ms`, zero external dependencies).
+- **Statistical benchmark:** Welford online stats with Student's $t$ 95% CI, Welch's $t$-test, MAD outlier detection, real multi-run `benchmark_execution()` sampling for Arena champions, and KLS / Poincare spectral diagnostics (`kls_spectral_diagnostics`).
+- **Selection & evolution:** KLS Stochastic Localization Tilt Selection (`stochastic_localization_select`), Boltzmann, Bayesian UCB1, quantum annealing, Multi-Trajectory Dead-End Pruning, all-time best `Tournament.champion` tracking, and 8 operators (3 crossover + 5 mutation with Levy flight magnitudes).
+- **Agent Factory & Deployer:** 18 artifact types across 9 languages (`python`, `rust`, `go`, `typescript`, `hcl`, `yaml`, `dockerfile`, `vitalis`, `lean4`), polyglot 6-dimension `fitness_engine` (invoking local `lean` when installed or structural syntax heuristic scoring for `lean4`), and `PolicyEngine`-enforced deployment (`deployer.py` blocks writes on blocking policy violations unless `allow_unsafe=True`).
+- **Governance & web hardening:** SHA-256 hash-chained `.forge_provenance.json`, 10-policy AST-aware + PowerShell-hardened `PolicyEngine`, thread-safe `CircuitBreaker`, loopback-default HTTP binding (`127.0.0.1`), `X-Forge-Key` auth, `Sec-Fetch-Site: same-origin` `/api/auth-bootstrap`, exact-origin CORS, CSP/security headers, DNS-resolved SSRF guard, and zero `innerHTML`/`outerHTML` DOM XSS sinks in `dashboard/index.html`.
 
 ---
 
@@ -27,71 +26,102 @@ The Forge is a **compiler-powered agentic evolution platform** that orchestrates
 
 ```mermaid
 graph TB
-    subgraph External["External Systems"]
-        Claude["Claude API"]
-        GPT["GPT-6 Astra API"]
-        Gemini["Gemini 4 Argon API"]
-        MCPlex["MCPlex Gateway"]
-        AgentLens["AgentLens Observability"]
+    subgraph External["External LLM Providers & Clients"]
+        Claude["Anthropic Claude API"]
+        GPT["OpenAI GPT API"]
+        Gemini["Google Gemini API"]
+        OtherLLM["DeepSeek / xAI / OpenRouter / Ollama"]
+        MCPClients["MCP Clients (stdio JSON-RPC 2.0)"]
+        Browser["Web Browser / Desktop Tray"]
     end
 
-    subgraph TheForge["The Forge"]
-        Arena["Arena Orchestrator"]
-        Compiler["Vitalis Compiler<br/>(FFI / CLI)"]
-        Benchmark["Statistical Benchmark"]
-        Evolution["Evolution Engine"]
-        Registry["Tool Registry"]
+    subgraph TheForge["The Forge (Python 3.12+ Stdlib Core)"]
+        Server["HTTP Server (forge_server.py)<br/>31 REST Endpoints + Dashboard"]
+        MCP["MCP Server (forge_mcp.py)<br/>13 JSON-RPC 2.0 Tools"]
+        CLI["CLI (forge_cli.py)<br/>12 Commands"]
+        Arena["Arena Orchestrator &<br/>Evolution Engine"]
+        Factory["Agent Factory &<br/>Policy-Gated Deployer"]
+        Compiler["Vitalis Compiler Bridge<br/>(Native FFI / CLI / Python Fallback)"]
+        Benchmark["Statistical Benchmark &<br/>Polyglot Fitness Engine"]
+        Telemetry["ExecutionTracer &<br/>SHA-256 Provenance Chain"]
+        Storage["JSON & Filesystem Storage<br/>(tools/, memory/, marketplace/, .forge_provenance.json)"]
     end
 
-    Claude --> Arena
-    GPT --> Arena
-    Gemini --> Arena
+    Browser --> Server
+    MCPClients --> MCP
+    Server --> Arena
+    Server --> Factory
+    MCP --> Arena
+    MCP --> Factory
+    CLI --> Arena
+    Arena --> Claude
+    Arena --> GPT
+    Arena --> Gemini
+    Arena --> OtherLLM
+    Factory --> Claude
+    Factory --> GPT
+    Factory --> Gemini
+    Factory --> OtherLLM
     Arena --> Compiler
     Compiler --> Benchmark
-    Benchmark --> Evolution
-    Evolution --> Arena
-    Arena --> Registry
-    Arena --> AgentLens
-    Registry --> MCPlex
+    Benchmark --> Arena
+    Arena --> Telemetry
+    Factory --> Telemetry
+    Telemetry --> Storage
+    Arena --> Storage
+    Factory --> Storage
 ```
+
+> Note: `the-forge` is self-contained and exposes its own built-in `forge_mcp.py` JSON-RPC 2.0 MCP server and `forge/tracer.py` `ExecutionTracer`. External services such as `MCPlex Gateway` or `AgentLens Observability` are **not** embedded in or required by this repository.
 
 ---
 
 ## 3. Seven-Layer Architecture
 
-### Layer 1: Data Layer — Persistence & Provenance
+### Layer 1: Data Layer: Persistence & Provenance
 
-| Component | Implementation | Purpose |
-|-----------|---------------|---------|
-| **Tool Registry** | SQLite + filesystem `.sl` files | Stores evolved champion source code and metadata |
-| **Evolution Ledger** | Event-sourced append-only log | Immutable record of every generation, mutation, promotion |
-| **Benchmark Archive** | Structured JSON/SQLite | Historical performance data with confidence intervals |
-| **Fingerprint Index** | SHA-256 dedup set | Prevents evaluating identical submissions twice |
-| **Knowledge Graph** | In-memory submission genealogy | Tracks parent → child → champion ancestry chains |
+#### Implemented Persistence (JSON & Filesystem)
 
-**Data Flow:** Every submission is fingerprinted (SHA-256 of normalized source). Duplicates are detected and eliminated before compilation, saving compute. The evolution ledger is event-sourced — the entire tournament can be replayed from the log.
+| Component | Implemented Storage | Purpose |
+|-----------|---------------------|---------|
+| **Champion & Tournament Output** | Filesystem `.sl` + JSON (`tools/champion_<slug>.sl`, `tools/tournament_<slug>.json`; override via `FORGE_TOOLS_DIR`) | Saves evolved champion source code and tournament summaries from `forge_cli.py` |
+| **Provenance Ledger** | Atomic JSON file (`.forge_provenance.json`; override via `FORGE_PROVENANCE_PATH`) | SHA-256 hash-chained tamper-evident audit trail (`forge/governance.py`) |
+| **Three-Tier Memory Store** | In-RAM working memory + JSON files (`memory/episodic.json`, `memory/skills.json`, `memory/instructions.json`) | Session context, EMA-decayed episodic memories, and prompt-injected skills (`forge/memory.py`) |
+| **Marketplace Catalog** | Filesystem JSON index + artifact files (`marketplace/`) | Certified `SkillDNA` and generated artifacts with SHA-256 integrity hashing (`forge/marketplace.py`) |
+| **Fingerprint Index & Genealogy** | In-memory SHA-256 dedup set + `Submission` parent IDs | Prevents re-evaluating duplicate submissions and records parent-child lineage inside `Tournament` |
+| **Execution Traces** | In-memory `ExecutionTracer` ring (`forge/tracer.py`) | Per-step latency and workflow diagnostics exposed via `GET /api/traces` |
 
-### Layer 2: Orchestration Layer — Multi-LLM Dispatch
+#### Planned Roadmap (Not Yet Implemented)
+
+| Roadmap Item | Current Status | Notes |
+|--------------|----------------|-------|
+| **SQLite Evolution Ledger** | Unimplemented (see `README.md` Roadmap) | Zero SQLite code exists in v2.6.1; all current persistence uses atomic JSON and filesystem artifacts |
+| **Multi-User Collaboration Mode** | Unimplemented (see `README.md` Roadmap) | Current server targets single-operator loopback usage (`127.0.0.1`) |
+| **WebSocket Real-Time Dashboard Updates** | Unimplemented (see `README.md` Roadmap) | Dashboard currently uses standard HTTP polling / fetch against `forge_server.py` |
+
+**Data Flow:** Every `.sl` submission is fingerprinted (SHA-256 of normalized source) in memory before compilation. Duplicates are tracked for novelty scoring, and tournament events are recorded to the atomic SHA-256 hash-chained JSON provenance ledger. Deterministic replay configurations can be exported and re-run via `forge/replay.py`.
+
+### Layer 2: Orchestration Layer: Multi-LLM Dispatch
 
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                   ARENA ORCHESTRATOR                    │
 │                                                         │
 │  ┌─────────┐  ┌─────────┐  ┌─────────┐  ┌──────────┐  │
-│  │ Claude   │  │  GPT-6  │  │ Gemini  │  │ Local/   │  │
-│  │ Adapter  │  │ Adapter │  │ Adapter │  │ Custom   │  │
+│  │ Claude   │  │  GPT    │  │ Gemini  │  │ DeepSeek │  │
+│  │ Direct   │  │ Direct  │  │ Direct  │  │ / Ollama │  │
 │  └────┬────┘  └────┬────┘  └────┬────┘  └────┬─────┘  │
 │       │             │            │             │        │
 │       └─────────────┴────────────┴─────────────┘        │
 │                         │                               │
-│              Challenge Distribution                     │
-│              Response Collection                        │
-│              Provider Performance Tracking              │
-│              Cost-per-Fitness Optimization               │
+│              Smart Direct-First Routing                 │
+│              OpenRouter Fallback Relay                  │
+│              Budget & EMA Cost Spike Tracking           │
+│              Gen-0 Reflection + Evolutionary Loop       │
 └─────────────────────────────────────────────────────────┘
 ```
 
-**Provider Contract (ProviderFn):**
+**Provider Contract (`ProviderFn`):**
 ```python
 def provider(description: str, function_signature: str) -> str:
     """
@@ -100,20 +130,30 @@ def provider(description: str, function_signature: str) -> str:
     """
 ```
 
-Providers are pluggable. The Arena accepts any function matching this signature — real LLM API calls, local models, human submissions, or rule-based generators.
+Providers are pluggable. `forge/providers.py` implements direct `urllib.request` clients for Anthropic (`anthropic-version: 2026-10-21`), OpenAI, Google Gemini, DeepSeek, xAI, OpenRouter fallback, and local Ollama. `Arena` accepts any callable matching `ProviderFn`, including `mock_provider()` for offline testing.
 
-### Layer 3: Compiler Layer — The Impartial Judge
+### Layer 3: Compiler Layer: The Impartial Judge
 
-**Component:** Vitalis v1333 JIT Compiler (37MB DLL, 455 modules, 189K LOC)
+**Component:** 3-tier Vitalis `.sl` compilation pipeline (`forge/compiler.py` + `forge/vitalis_ffi.py`):
+
+1. **Tier 1: Native Vitalis FFI (`ctypes.CDLL`, `<5ms`)**:
+   - Auto-detects platform shared library filename: `vitalis.dll` (Windows), `libvitalis.so` (Linux), `libvitalis.dylib` (macOS).
+   - Search order: `VITALIS_LIB_PATH` / `SLANG_LIB_PATH` -> `VITALIS_ROOT/target/{release,debug}` -> auto-detected `./vitalis` and `../vitalis` sibling directories -> local fallback paths.
+   - Executes scalar `fn main() -> i64` programs directly via `slang_compile_and_run` and exposes native Rust `hotpath_*` statistical ops.
+2. **Tier 2: Vitalis Cargo CLI (`~400ms`)**:
+   - Runs `cargo run --manifest-path <VITALIS_ROOT>/Cargo.toml` when `VITALIS_ROOT` has `Cargo.toml` without a compiled shared library (or when `VITALIS_ISOLATED=1`).
+3. **Tier 3: Built-in Pure-Python `.sl` Sandbox Fallback (`<2ms`, default when standalone)**:
+   - Used automatically when no Vitalis checkout is present, and for library-only snippets (no `fn main()`) or non-scalar array challenges (`-> [i64]`, `insertion_sort`, `merge_sorted`, `array_concat`) that exceed the scalar `i64` FFI return ABI.
+   - Enforces AST safety validation before execution (blocking all `_`-prefixed dunder/private attribute accesses, `import`/`from`, `lambda`, non-whitelisted method calls outside `_SlList.{len,get,set,push,slice}`, and computed call targets) and executes inside a persistent `python -I -u` worker subprocess with per-run timeout.
 
 **Seven Compilation Gates:**
 
 ```
 ┌──────┐    ┌───────┐    ┌────────────┐    ┌──────┐    ┌────────────┐    ┌─────────┐    ┌─────────┐
-│ LEX  │ →  │ PARSE │ →  │ TYPE CHECK │ →  │ LINT │ →  │ CAPABILITY │ →  │ COMPILE │ →  │ EXECUTE │
+│ LEX  │ -> │ PARSE │ -> │ TYPE CHECK │ -> │ LINT │ -> │ CAPABILITY │ -> │ COMPILE │ -> │ EXECUTE │
 └──┬───┘    └───┬───┘    └─────┬──────┘    └──┬───┘    └─────┬──────┘    └────┬────┘    └────┬────┘
    │            │              │              │              │               │              │
-   ▼            ▼              ▼              ▼              ▼               ▼              ▼
+   v            v              v              v              v               v              v
  Reject      Reject        Reject          Score         Reject          Reject          Score
  (syntax)    (grammar)     (types)        (quality)     (unsafe ops)    (codegen)       (output)
 ```
@@ -121,71 +161,73 @@ Providers are pluggable. The Arena accepts any function matching this signature 
 **FFI Integration Architecture:**
 
 ```python
-# Primary path: ctypes DLL → <5ms
-vitalis.dll (37MB) ←── ctypes.CDLL ←── forge/vitalis_ffi.py ←── forge/compiler.py
+# Primary path: cross-platform ctypes shared library -> <5ms
+# vitalis.dll (Win) / libvitalis.so (Linux) / libvitalis.dylib (macOS)
+libvitalis <-- ctypes.CDLL <-- forge/vitalis_ffi.py <-- forge/compiler.py
 
 # Key FFI functions used:
-slang_compile_and_run(source)  →  i64 result
-slang_check(source)            →  JSON error list
-slang_lex(source)              →  JSON token list
-slang_parse_ast(source)        →  AST debug string
-slang_dump_ir(source)          →  SSA IR dump
+slang_compile_and_run(source)  ->  i64 result (scalar main() -> i64)
+slang_check(source)            ->  JSON error list
+slang_lex(source)              ->  JSON token list
+slang_parse_ast(source)        ->  AST debug string
+slang_dump_ir(source)          ->  SSA IR dump
 
 # Safety pre-flight:
-1. validate_safety() — regex capability gate (no file/network/process ops)
-2. slang_check()     — safe type-check only (no codegen, no panic risk)
-3. slang_compile_and_run() — full JIT only after pre-flight passes
+1. validate_safety()      : capability + Python dunder introspection gate
+2. slang_check() / AST    : safe type-check & AST sandbox validation
+3. slang_compile_and_run() / _py_run() : execution only after pre-flight passes
 ```
 
-### Layer 4: Benchmark Layer — Statistical Scoring
+### Layer 4: Benchmark Layer: Statistical Scoring
 
-**All math delegated to Vitalis native Rust hotpaths:**
+**Native Rust hotpaths with exact pure-Python fallbacks (`forge/compiler.py` + `forge/benchmark.py`):**
 
-| Operation | Vitalis Hotpath | Time |
-|-----------|----------------|------|
-| Mean | `hotpath_mean` | <1µs |
-| Standard deviation | `hotpath_stddev` | <1µs |
-| Percentiles (p50/p95/p99) | `hotpath_p95`, `hotpath_percentile` | <1µs |
-| Median | `hotpath_median` | <1µs |
-| Outlier detection | MAD via `hotpath_median` | <2µs |
-| Welch's t-test | Python (uses hotpath stddev) | <5µs |
-| Pareto front | `hotpath_pareto_front` | <10µs |
-| Shannon diversity | `hotpath_shannon_diversity` | <1µs |
-| Code quality | `hotpath_code_quality_score` | <1µs |
-| Weighted composite | `hotpath_weighted_score` | <1µs |
-| Adaptive fitness | `hotpath_adaptive_fitness` | <1µs |
+| Operation | Vitalis Hotpath (when FFI active) | Standalone Fallback |
+|-----------|-----------------------------------|---------------------|
+| Mean | `hotpath_mean` | Pure Python Welford / mean |
+| Standard deviation | `hotpath_stddev` | Pure Python sample stddev |
+| Percentiles (p50/p95/p99) | `hotpath_p95`, `hotpath_percentile` | Pure Python linear interpolation |
+| Median & MAD outliers | `hotpath_median` | Pure Python median + MAD |
+| Welch's t-test | Uses hotpath stddev | Pure Python Welch's $t$ + normal/Student CI |
+| Pareto front | `hotpath_pareto_front` | Pure Python dominance filter |
+| Shannon diversity | `hotpath_shannon_diversity` | Pure Python normalized entropy |
+| Code quality | `hotpath_code_quality_score` | Pure Python complexity heuristic |
+| Weighted composite | `hotpath_weighted_score` | Pure Python clamped weighted sum |
+| Adaptive fitness | `hotpath_adaptive_fitness` | Pure Python generation-adaptive blend |
+| KLS / Poincare diagnostics | Pure Python (`kls_spectral_diagnostics`) | Empirical Dirichlet energy, Poincare ratio, KDE cut |
 
 **The Six Fitness Dimensions:**
 
-| Dimension | Weight | Measurement | Vitalis Module |
-|-----------|--------|-------------|----------------|
-| Correctness | 30% | Test case pass rate | `compile_and_run` |
-| Performance | 25% | Relative execution speed (percentile rank) | `hotpath_percentile` |
-| Code Quality | 15% | Cyclomatic/cognitive complexity | `hotpath_code_quality_score` |
-| Robustness | 15% | Fuzz testing survival rate | `property_testing.rs` |
-| Efficiency | 10% | Compile time proxy | `hotpath_mean` |
-| Novelty | 5% | Cosine distance from population | `hotpath_cosine_similarity` |
+| Dimension | Weight | Measurement | Module |
+|-----------|--------|-------------|--------|
+| Correctness | 30% | Test case pass rate / syntax & type checks (`lean` CLI when installed for Lean 4) | `forge/arena.py`, `forge/fitness_engine.py` |
+| Performance | 25% | Relative execution speed + multi-run `benchmark_execution()` timing | `forge/benchmark.py` |
+| Code Quality | 15% | Cyclomatic/cognitive complexity & structure | `forge/fitness_engine.py` |
+| Robustness | 15% | Error handling, boundary guards, adaptive score | `forge/fitness_engine.py` |
+| Efficiency | 10% | Compile/runtime latency proxy & algorithmic patterns | `forge/benchmark.py` |
+| Novelty | 5% | Cosine distance from population n-gram embeddings | `forge/evolution.py` |
 
-**Adaptive Weight Shifting:** Early generations prioritize correctness (get it working). Late generations prioritize speed and code quality (make it fast and clean). Implemented natively in Rust via `hotpath_adaptive_fitness`.
+**Adaptive Weight Shifting:** Early generations prioritize correctness; later generations emphasize performance and code quality via `adaptive_fitness_score`.
 
-### Layer 5: Evolution Layer — The Genetic Engine
+### Layer 5: Evolution Layer: The Genetic Engine
 
-**Selection Operators (Native Rust):**
+**Selection Operators (Native Rust Hotpaths + Pure-Python Fallbacks):**
 
-| Operator | Vitalis Hotpath | Strategy |
+| Operator | Implementation | Strategy |
 |----------|----------------|----------|
-| Boltzmann selection | `hotpath_boltzmann_select` | Temperature-controlled softmax — T→0: greedy, T→∞: uniform |
-| Bayesian UCB | `hotpath_bayesian_ucb` | Balance exploitation (high fitness) with exploration (under-tried) |
-| Quantum annealing | `hotpath_quantum_anneal_accept` | Accept regressions probabilistically to escape local optima |
-| Elite passthrough | Python sort | Top N pass unchanged (elitism) |
+| KLS Stochastic Localization | `stochastic_localization_select` | Continuous measure-tilting over 64D code embeddings with quadratic confinement (Eldan / Song-Zhang, `arXiv:2610.01447`) |
+| Boltzmann selection | `hotpath_boltzmann_select` | Temperature-controlled softmax (T->0 greedy, T->inf uniform) |
+| Bayesian UCB | `hotpath_bayesian_ucb` | Balance exploitation (high fitness) with exploration |
+| Quantum annealing | `hotpath_quantum_anneal_accept` | Probabilistic acceptance to escape local optima |
+| Elite passthrough | Python sort + `Tournament.champion` | Top N elites carry forward; `Tournament.champion` returns the all-time highest-fitness submission across all generations |
 
-**Crossover Operators (3 — Header/Body/Footer Isolated):**
+**Crossover Operators (3, Header/Body/Footer Isolated):**
 
 | Operator | Description |
 |----------|-------------|
 | Uniform | Each inner body line randomly chosen from parent A or B (`_split_function` preserves signature & closing brace) |
 | Single-point | Swap inner body tails at a random body line |
-| AST-Aware | Swap entire brace-balanced logical blocks between parents |
+| AST-Aware | Swap brace-balanced logical blocks between parents |
 
 **Mutation Operators (5):**
 
@@ -193,29 +235,31 @@ slang_dump_ir(source)          →  SSA IR dump
 |----------|-------------|-----------|
 | Swap lines | Swap two adjacent body lines | Fixed |
 | Insert guard | Add early-return guard clause | Fixed |
-| Change constant | Alter numeric literal | Lévy flight magnitude |
+| Change constant | Alter numeric literal | Levy flight magnitude (`hotpath_levy_step`) |
 | Add comment | Inject descriptive comment | Fixed |
-| Rename variable | Rename let binding | Fixed |
+| Rename variable | Rename `let` binding | Fixed |
 
-**Lévy Flights:** Mutation amplitude follows a heavy-tailed distribution via `hotpath_levy_step`. Most mutations are small (fine-tuning), but occasionally a large jump occurs (radical restructuring). This balances exploitation with exploration.
+**Temperature Scheduling:** Annealing temperature decays exponentially per generation: `T(g) = T_0 * decay^g`. Generations `1..N` apply heuristic crossover and mutation to refine Gen-0 LLM seeds without extra LLM API calls.
 
-**Temperature Scheduling:** The annealing temperature decays exponentially per generation: `T(g) = T₀ × decay^g`. Early generations explore broadly. Late generations exploit the best solutions.
+### Layer 6: Observability Layer: Built-In ExecutionTracer & Provenance Telemetry
 
-### Layer 6: Observability Layer — AgentLens Integration
+Observability is implemented directly inside `the-forge` with zero external collector dependencies:
+- **`forge/tracer.py` (`ExecutionTracer`)**: Records timestamped multi-step execution traces (`thought`, `action`, `observation`, `result`, per-step `duration_ms`), exposed via `GET /api/traces`.
+- **`forge/governance.py` (`ProvenanceChain`)**: Appends SHA-256 hash-chained records for compilations, tournaments, builds, exports, and native bridge calls to `.forge_provenance.json`, exposed via `GET /api/provenance` and MCP `forge_provenance`.
+- **`forge/budget.py` (`BudgetTracker`)**: Tracks per-provider tokens, USD spend, and EMA cost spike alerts, exposed via `GET /api/budget` and MCP `forge_budget`.
 
-**Trace structure per submission:**
+**Example Provenance & Trace Structure per Submission:**
 ```
 submission_id: abc12345
 ├── origin
 │   ├── provider: claude
-│   ├── generation: 42
+│   ├── generation: 4
 │   ├── parent_a: xyz789
 │   ├── parent_b: def456
 │   └── mutations: [crossover_uniform, const_7->12]
 ├── compilation
 │   ├── gate_reached: execute
-│   ├── compile_time_ms: 3.2
-│   ├── token_count: 47
+│   ├── compile_time_ms: 1.8
 │   └── warnings: []
 ├── fitness
 │   ├── correctness: 1.00
@@ -223,124 +267,127 @@ submission_id: abc12345
 │   ├── code_quality: 0.87
 │   ├── novelty: 0.73
 │   └── total: 91.7
-└── decision: promoted_to_gen_43
+└── provenance_hash: sha256(payload | parent_hash)
 ```
 
-### Layer 7: Governance Layer — Safety & Control
+### Layer 7: Governance Layer: Safety & Control
 
-| Control | Implementation |
-|---------|---------------|
-| Capability gate | Regex scanner rejects file/network/process/dlopen patterns |
-| Type safety | `slang_check()` pre-flight before any JIT execution |
-| Execution timeout | Configurable per-submission timeout |
-| Memory bound | JIT sandbox allocation limits |
-| Regression prevention | Champion must beat current best by >2σ |
-| Convergence detection | Shannon diversity + EMA stale counter |
-| Kill switch | `tournament.status = "halted"` freezes all evolution |
-| Audit trail | Full provenance chain on every submission |
+| Control | Actual Implementation (v2.6.1) |
+|---------|--------------------------------|
+| Capability & AST sandbox | `validate_safety()` + `_transpile_sl_to_python()` AST walk reject file/network/process/dlopen ops, `_`-prefixed dunder attributes, imports, lambdas, and non-whitelisted method calls |
+| Type safety | `type_check()` pre-flight before JIT/execution and inside `_vitalis_correctness()` |
+| Execution timeout | Configurable per-submission timeout in isolated `python -I` worker subprocess or CLI |
+| Policy-enforced deployment | `PolicyEngine` blocks unsafe artifacts in `deployer.deploy()` (returning `blocked=True`, writing zero files) unless `allow_unsafe=True` is explicitly set |
+| Opt-in host gates | `FORGE_ALLOW_SHELL_EXEC`, `FORGE_ALLOW_SELF_IMPROVE`, and `FORGE_ENABLE_URL_FETCH` all default to `false` |
+| Champion monotonicity | `Tournament.champion` selects the all-time highest-fitness submission across all generations; `welch_t_test()` provides statistical A/B comparison |
+| Convergence detection | Shannon diversity + EMA stale counter + dead-end trajectory pruning |
+| Kill switch & circuit breaker | `tournament.status = "halted"` freezes evolution; thread-safe `CircuitBreaker` guards failing providers with single-probe half-open recovery |
+| Audit trail | SHA-256 parent-linked provenance ledger with tamper detection (`verify_integrity()`) |
 
 ---
 
 ## 4. Deployment Architecture
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                    DEPLOYMENT                           │
-│                                                         │
-│  ┌─────────────┐  ┌──────────────┐  ┌───────────────┐  │
-│  │ Python 3.12 │  │ Rust nightly │  │ vitalis.dll   │  │
-│  │ (forge pkg) │  │ (compiler)   │  │ (37MB, FFI)   │  │
-│  └──────┬──────┘  └──────┬───────┘  └───────┬───────┘  │
-│         │                │                   │          │
-│         └────────────────┴───────────────────┘          │
-│                          │                              │
-│              ┌───────────┴───────────┐                  │
-│              │    FORGE CLI / SDK     │                  │
-│              └───────────┬───────────┘                  │
-│                          │                              │
-│           ┌──────────────┼──────────────┐               │
-│           ▼              ▼              ▼               │
-│     ┌──────────┐  ┌──────────┐  ┌──────────────┐       │
-│     │   CLI    │  │ Web Dash │  │  MCP Server  │       │
-│     │ (forge)  │  │ (browser)│  │ (agents)     │       │
-│     └──────────┘  └──────────┘  └──────────────┘       │
-└─────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│                        DEPLOYMENT                           │
+│                                                             │
+│  ┌──────────────────┐   ┌────────────────────────────────┐  │
+│  │ Python 3.12+     │   │ Optional Native Vitalis Engine │  │
+│  │ Stdlib Core      │   │ vitalis.dll / libvitalis.so /  │  │
+│  │ (forge package)  │   │ libvitalis.dylib (auto-detect) │  │
+│  └────────┬─────────┘   └───────────────┬────────────────┘  │
+│           │                             │                   │
+│           └──────────────┬──────────────┘                   │
+│                          │                                  │
+│               ┌──────────┴──────────┐                       │
+│               │   FORGE CORE SDK    │                       │
+│               └──────────┬──────────┘                       │
+│                          │                                  │
+│        ┌─────────────────┼─────────────────┐                │
+│        v                 v                 v                │
+│  ┌───────────┐    ┌─────────────┐   ┌───────────────┐       │
+│  │    CLI    │    │ HTTP Server │   │  MCP Server   │       │
+│  │forge_cli  │    │forge_server │   │  forge_mcp    │       │
+│  │  (12 cmd) │    │127.0.0.1 UI │   │(stdio, 13 fn) │       │
+│  └───────────┘    └─────────────┘   └───────────────┘       │
+└─────────────────────────────────────────────────────────────┘
 ```
 
-**Prerequisites:** Python 3.12+, Rust nightly, optional Vitalis checkout (`<path-to-vitalis>`) or bundled pure-Python `.sl` fallback
+**Prerequisites:**
+- **Required:** Python 3.12+ (standard library only; zero mandatory pip packages; optional `pip install -e ".[dev]"` installs `pytest`).
+- **Optional:** Compiled `ModernOps888/vitalis` checkout (`VITALIS_ROOT`, `VITALIS_LIB_PATH`, or `./vitalis` / `../vitalis` sibling directory) for native FFI acceleration; local `lean` CLI for kernel-checked Lean 4 proof scoring.
 
 ---
 
-## 5. Data Flow — Complete Tournament Lifecycle
+## 5. Data Flow: Complete Tournament Lifecycle
 
 ```mermaid
 sequenceDiagram
-    participant U as User/CLI
+    participant U as User / CLI / MCP
     participant A as Arena
     participant P as LLM Providers
     participant C as Vitalis Compiler
     participant B as Benchmark
     participant E as Evolution
-    participant R as Registry
+    participant S as JSON / Filesystem
 
     U->>A: forge challenge sort.json
-    A->>P: Generate solutions (fan-out)
-    P-->>A: .sl source code (×N providers)
-    
+    A->>P: Generate Gen-0 solutions (with reflection retries)
+    P-->>A: .sl source code (xN providers)
+
     loop Each Submission
         A->>C: validate_safety(source)
-        C-->>A: safe/violations
-        A->>C: slang_check(source)
-        C-->>A: type errors or OK
-        A->>C: slang_compile_and_run(source)
-        C-->>A: i64 result or error
+        C-->>A: safe / violations
+        A->>C: compile_and_run(source)
+        C-->>A: output or gate error
     end
-    
-    A->>B: compute_benchmark(timings)
+
+    A->>B: benchmark_execution(champion, runs)
     B-->>A: BenchmarkResult (p50/p95/CI)
     A->>B: compute_fitness(6 dimensions)
     B-->>A: FitnessScore (composite)
     A->>B: compute_pareto_front(objectives)
     B-->>A: non-dominated set
-    
+
     loop Generations 1..N
         A->>E: evolve_generation(parents)
-        Note over E: Boltzmann select<br/>Bayesian UCB<br/>Crossover (3 ops)<br/>Quantum anneal<br/>Lévy mutation (5 ops)
+        Note over E: KLS Stochastic Localization<br/>Boltzmann / Bayesian UCB<br/>Crossover (3 ops)<br/>Levy mutation (5 ops)
         E-->>A: offspring population
-        A->>C: compile + benchmark all
-        A->>B: score + rank
+        A->>C: compile + score all
+        A->>B: KLS spectral diagnostics + pruning
         A->>A: convergence check (Shannon entropy)
     end
-    
-    A->>R: promote champion
-    A-->>U: Tournament result
+
+    A->>S: record provenance & save tools/champion_<slug>.sl
+    A-->>U: Tournament result (all-time best champion)
 ```
 
 ---
 
-## 6. Vitalis FFI Surface — Functions Used
+## 6. Vitalis FFI Surface: Functions Used
 
 ### Compiler Pipeline
 | Function | Signature | Purpose |
 |----------|-----------|---------|
-| `slang_compile_and_run` | `(char*) → i64` | Full JIT compile + execute |
-| `slang_check` | `(char*) → char*` | Type-check only (safe) |
-| `slang_lex` | `(char*) → char*` | Tokenize to JSON |
-| `slang_parse_ast` | `(char*) → char*` | Parse to AST debug string |
-| `slang_dump_ir` | `(char*) → char*` | Lower to SSA IR dump |
-| `slang_version` | `() → char*` | Compiler version string |
+| `slang_compile_and_run` | `(char*) -> i64` | Full JIT compile + execute (scalar `i64`) |
+| `slang_check` | `(char*) -> char*` | Type-check only (safe pre-flight) |
+| `slang_lex` | `(char*) -> char*` | Tokenize to JSON |
+| `slang_parse_ast` | `(char*) -> char*` | Parse to AST debug string |
+| `slang_dump_ir` | `(char*) -> char*` | Lower to SSA IR dump |
+| `slang_version` | `() -> char*` | Compiler version string |
 
 ### Native Evolution Engine
 | Function | Signature | Purpose |
 |----------|-----------|---------|
-| `slang_evo_register` | `(char*, char*) → void` | Register evolvable function |
-| `slang_evo_evolve` | `(char*, char*) → i64` | Submit new variant |
-| `slang_evo_set_fitness` | `(char*, f64) → void` | Feed fitness score |
-| `slang_evo_get_generation` | `(char*) → u64` | Current generation |
-| `slang_evo_rollback` | `(char*, u64) → i64` | Rollback to generation |
-| `slang_evo_get_source` | `(char*) → char*` | Get current source |
+| `slang_evo_register` | `(char*, char*) -> void` | Register evolvable function |
+| `slang_evo_evolve` | `(char*, char*) -> i64` | Submit new variant |
+| `slang_evo_set_fitness` | `(char*, f64) -> void` | Feed fitness score |
+| `slang_evo_get_generation` | `(char*) -> u64` | Current generation |
+| `slang_evo_rollback` | `(char*, u64) -> i64` | Rollback to generation |
+| `slang_evo_get_source` | `(char*) -> char*` | Get current source |
 
-### Statistical Hotpaths (20+)
+### Statistical Hotpaths (20+, with Pure-Python Fallbacks)
 | Function | Purpose |
 |----------|---------|
 | `hotpath_mean` | Numerically stable mean |
@@ -369,45 +416,51 @@ sequenceDiagram
 ## 7. Security Model
 
 ```
-THREAT MODEL
+THREAT MODEL (v2.6.1)
 ═══════════════════════════════════════════════════════════
 
-Threat: LLM generates malicious .sl code
-  Mitigation 1: Capability gate (regex scanner) — blocked patterns:
-    file_write, file_delete, file_append, http_get, http_post,
-    tcp_connect, env_get, process_exec, dlopen
-  Mitigation 2: Type-checker pre-flight (no codegen on invalid code)
-  Mitigation 3: Execution timeout (configurable, default 10s)
-  Mitigation 4: JIT sandbox (Cranelift, no raw system calls)
+Threat: LLM generates malicious .sl code (including Python sandbox escapes)
+  Mitigation 1: Capability gate rejects file/network/process/dlopen and
+    Python dunder introspection (__class__, __base__, __subclasses__,
+    __globals__, __builtins__, BuiltinImporter, load_module)
+  Mitigation 2: AST sandbox in _transpile_sl_to_python() blocks all
+    _-prefixed attribute accesses, imports, lambdas, computed calls,
+    and method calls outside _SlList.{len,get,set,push,slice}
+  Mitigation 3: Isolated `python -I` worker subprocess with hard timeout
+  Boundary Note: `python -I` is not an OS container/VM; run untrusted
+    multi-tenant workloads inside a container or VM.
 
-Threat: Evolution produces unsafe code
-  Mitigation: Every evolved submission passes through all 7 gates
-  Mitigation: Champion promotion requires statistical significance (>2σ)
+Threat: Agent Factory outputs unsafe Python/shell code
+  Mitigation 1: PolicyEngine blocks unsafe deploys in deployer.deploy()
+    unless allow_unsafe=True is explicitly requested
+  Mitigation 2: PowerShell normalization strips backtick escapes and
+    blocks obfuscated invocations and secondary interpreters
+  Mitigation 3: Host shell execution (FORGE_ALLOW_SHELL_EXEC) and
+    self-improvement (FORGE_ALLOW_SELF_IMPROVE) are disabled by default
 
-Threat: DLL crash from malformed FFI call
-  Mitigation: slang_check() pre-flight before slang_compile_and_run()
-  Mitigation: Exception handler falls back to CLI subprocess
-
-Threat: Infinite loop in evolved code
-  Mitigation: Execution timeout kills after configurable limit
-  Mitigation: "while true" without "break" detected by capability gate
+Threat: Web Dashboard XSS, CSRF, or SSRF
+  Mitigation 1: Zero innerHTML/outerHTML/eval sinks in dashboard/index.html
+  Mitigation 2: Loopback-only default bind (127.0.0.1), X-Forge-Key auth,
+    Sec-Fetch-Site: same-origin on /api/auth-bootstrap, exact-origin CORS,
+    and strict CSP/X-Frame-Options/nosniff/no-referrer headers
+  Mitigation 3: URL fetching (FORGE_ENABLE_URL_FETCH=false by default)
+    validates DNS-resolved IPs against private/loopback/link-local ranges
 ```
 
 ---
 
 ## 8. Performance Characteristics
 
-| Operation | FFI Mode | CLI Mode |
-|-----------|----------|----------|
-| Compile + run (simple fn) | **3-5ms** | 400-500ms |
-| Type-check only | **1-2ms** | 300-400ms |
-| Lex only | **<1ms** | 250-350ms |
-| Hotpath stat function | **<1µs** | N/A |
-| 30-run benchmark | **150ms** | 12,000ms |
-| Full tournament (50 pop, 100 gen) | **~30min** | **~8hrs** |
+| Operation | Native FFI Mode | Python Fallback | Cargo CLI Mode |
+|-----------|-----------------|-----------------|----------------|
+| Compile + run (simple fn) | **3-5ms** | **1-3ms** | 400-500ms |
+| Type-check only | **1-2ms** | **<1ms** | 300-400ms |
+| Lex only | **<1ms** | **<1ms** | 250-350ms |
+| Hotpath stat function | **<1us** | **<20us** | N/A |
+| 5-run champion benchmark | **~20ms** | **~10ms** | ~2,000ms |
 
-FFI mode provides **80-100× speedup** over CLI mode for the compilation hot-path.
+Native FFI mode provides an **80-100x speedup** over Cargo CLI mode while the built-in Python fallback ensures zero-dependency execution on Windows, Linux, and macOS.
 
 ---
 
-*Document prepared for the ModernOps888/Infinity Tech Stack architecture review.*
+*Document updated for The Forge v2.6.1 (ModernOps888/the-forge).*

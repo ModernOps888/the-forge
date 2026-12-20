@@ -1051,19 +1051,19 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                         delivered.append("antigravity")
 
                     elif target == "vscode":
-                        vsc_dir = Path.cwd() / ".vscode"
+                        vsc_dir = PROJECT_ROOT / ".vscode"
                         vsc_dir.mkdir(parents=True, exist_ok=True)
                         _safe_child_path(vsc_dir, "forge-export.json").write_text(ide_json, encoding="utf-8")
                         delivered.append("vscode")
 
                     elif target == "cursor":
-                        cur_dir = Path.cwd() / ".cursor" / "forge-context"
+                        cur_dir = PROJECT_ROOT / ".cursor" / "forge-context"
                         cur_dir.mkdir(parents=True, exist_ok=True)
                         _safe_child_path(cur_dir, fname).write_text(ide_json, encoding="utf-8")
                         delivered.append("cursor")
 
                     elif target == "windsurf":
-                        ws_dir = Path.cwd() / ".windsurf" / "forge-context"
+                        ws_dir = PROJECT_ROOT / ".windsurf" / "forge-context"
                         ws_dir.mkdir(parents=True, exist_ok=True)
                         _safe_child_path(ws_dir, fname).write_text(ide_json, encoding="utf-8")
                         delivered.append("windsurf")
@@ -1114,8 +1114,11 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                     return self._json_response({"error": "No file manager opener available on this OS"}, 501)
 
             elif action == "ide":
-                # Open in Visual Studio Code — argv list, no shell, no string interpolation
-                subprocess.run(["code", str(target_path)], shell=False)
+                # Open in Visual Studio Code: resolve code / code.cmd via shutil.which, no shell
+                code_bin = shutil.which("code")
+                if not code_bin:
+                    return self._json_response({"error": "VS Code CLI ('code') not found in PATH"}, 501)
+                subprocess.run([code_bin, str(target_path)], shell=False, check=False)
 
             elif action == "terminal":
                 if not FORGE_ALLOW_SHELL_EXEC:

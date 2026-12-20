@@ -37,32 +37,78 @@ import sys
 
 # ─── Locate the DLL ─────────────────────────────────────────────────────
 
-def _find_dll():
-    """Find vitalis.dll — checks VITALIS_ROOT env var first, then known build paths."""
-    vitalis_root = os.environ.get("VITALIS_ROOT", "").strip()
+def _platform_lib_name(platform: str | None = None) -> str:
+    """Return the native Vitalis shared library filename for the target OS."""
+    plat = (platform or sys.platform).lower()
+    if plat.startswith("win") or plat in ("nt", "cygwin", "msys"):
+        return "vitalis.dll"
+    if plat == "darwin":
+        return "libvitalis.dylib"
+    return "libvitalis.so"
+
+
+def _candidate_vitalis_roots(env_root: str | None = None, base_dir: str | None = None) -> list[str]:
+    """Return ordered candidate Vitalis root directories.
+
+    Checks VITALIS_ROOT first; when unset, auto-detects ./vitalis and ../vitalis
+    sibling directories relative to the repo root and current working directory.
+    """
+    explicit = (os.environ.get("VITALIS_ROOT", "") if env_root is None else env_root).strip()
+    if explicit:
+        return [explicit]
+
+    repo_root = os.path.abspath(base_dir or os.path.join(os.path.dirname(__file__), ".."))
+    cwd = os.path.abspath(os.getcwd())
+    raw_candidates = [
+        os.path.join(repo_root, "vitalis"),
+        os.path.join(os.path.dirname(repo_root), "vitalis"),
+        os.path.join(cwd, "vitalis"),
+        os.path.join(os.path.dirname(cwd), "vitalis"),
+    ]
+    seen: set[str] = set()
+    roots: list[str] = []
+    for cand in raw_candidates:
+        abs_cand = os.path.abspath(cand)
+        norm = os.path.normcase(abs_cand)
+        if norm not in seen:
+            seen.add(norm)
+            roots.append(abs_cand)
+    return roots
+
+
+def _find_dll(platform: str | None = None, env_root: str | None = None, base_dir: str | None = None):
+    """Find the Vitalis shared library (vitalis.dll / libvitalis.so / libvitalis.dylib).
+
+    Checks VITALIS_LIB_PATH / SLANG_LIB_PATH first, then VITALIS_ROOT or
+    auto-detected ./vitalis and ../vitalis sibling directories under
+    target/release and target/debug, then local fallback paths.
+    """
+    lib_name = _platform_lib_name(platform)
     candidates = []
-    if vitalis_root:
-        candidates.extend([
-            os.path.join(vitalis_root, "target", "debug", "vitalis.dll"),
-            os.path.join(vitalis_root, "target", "release", "vitalis.dll"),
-        ])
-    candidates.extend([
-        os.path.join(os.path.dirname(__file__), "vitalis.dll"),
-        "vitalis.dll",
-    ])
-    # Also check via env var
+
     env_path = os.environ.get("VITALIS_LIB_PATH") or os.environ.get("SLANG_LIB_PATH")
     if env_path:
-        candidates.insert(0, env_path)
+        candidates.append(env_path.strip())
+
+    for root in _candidate_vitalis_roots(env_root=env_root, base_dir=base_dir):
+        candidates.extend([
+            os.path.join(root, "target", "release", lib_name),
+            os.path.join(root, "target", "debug", lib_name),
+        ])
+
+    candidates.extend([
+        os.path.join(os.path.dirname(__file__), lib_name),
+        lib_name,
+    ])
 
     for path in candidates:
         if os.path.isfile(path):
             return path
 
     raise FileNotFoundError(
-        f"vitalis.dll not found. Searched:\n" +
+        f"{lib_name} not found. Searched:\n" +
         "\n".join(f"  - {p}" for p in candidates) +
-        "\n\nBuild with: cd slang && cargo build"
+        "\n\nBuild with: cargo build --release (in your Vitalis checkout)"
     )
 
 

@@ -9,6 +9,7 @@ live HTTP server (`forge_server.py`) + security gates, and MCP server
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -16,18 +17,96 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 import unittest
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 
+@contextlib.contextmanager
+def _isolated_forge_state():
+    """Redirect provenance ledger and CLI tools writes to a TemporaryDirectory."""
+    import forge.governance as gov
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        prov_file = tmp_path / ".forge_provenance.json"
+        tools_dir = tmp_path / "tools"
+        tools_dir.mkdir(parents=True, exist_ok=True)
+
+        old_prov_env = os.environ.get("FORGE_PROVENANCE_PATH")
+        old_tools_env = os.environ.get("FORGE_TOOLS_DIR")
+        old_chain = gov._chain
+        isolated_chain = gov.ProvenanceChain(persist_path=prov_file)
+
+        os.environ["FORGE_PROVENANCE_PATH"] = str(prov_file)
+        os.environ["FORGE_TOOLS_DIR"] = str(tools_dir)
+        gov._chain = isolated_chain
+
+        patched_modules = []
+        for mod_name in ("forge_server", "forge_mcp"):
+            mod = sys.modules.get(mod_name)
+            if mod is not None and hasattr(mod, "PROVENANCE"):
+                patched_modules.append((mod, mod.PROVENANCE))
+                mod.PROVENANCE = isolated_chain
+
+        try:
+            yield tmp_path, prov_file, tools_dir
+        finally:
+            gov._chain = old_chain
+            for mod, orig_prov in patched_modules:
+                mod.PROVENANCE = orig_prov
+            if old_prov_env is None:
+                os.environ.pop("FORGE_PROVENANCE_PATH", None)
+            else:
+                os.environ["FORGE_PROVENANCE_PATH"] = old_prov_env
+            if old_tools_env is None:
+                os.environ.pop("FORGE_TOOLS_DIR", None)
+            else:
+                os.environ["FORGE_TOOLS_DIR"] = old_tools_env
+
+
 class TestForgeCoreSuite(unittest.TestCase):
     """Verify all 16 core modules in `forge/`, CLI, Server, and MCP."""
+
+    @classmethod
+    def setUpClass(cls):
+        import forge.governance as gov
+
+        cls._suite_tmpdir = tempfile.TemporaryDirectory()
+        cls._suite_tmp = Path(cls._suite_tmpdir.name)
+        cls._old_prov_env = os.environ.get("FORGE_PROVENANCE_PATH")
+        cls._old_tools_env = os.environ.get("FORGE_TOOLS_DIR")
+        cls._old_chain = gov._chain
+
+        suite_prov = cls._suite_tmp / ".forge_provenance.json"
+        suite_tools = cls._suite_tmp / "tools"
+        suite_tools.mkdir(parents=True, exist_ok=True)
+
+        os.environ["FORGE_PROVENANCE_PATH"] = str(suite_prov)
+        os.environ["FORGE_TOOLS_DIR"] = str(suite_tools)
+        gov._chain = gov.ProvenanceChain(persist_path=suite_prov)
+
+    @classmethod
+    def tearDownClass(cls):
+        import forge.governance as gov
+
+        gov._chain = cls._old_chain
+        if cls._old_prov_env is None:
+            os.environ.pop("FORGE_PROVENANCE_PATH", None)
+        else:
+            os.environ["FORGE_PROVENANCE_PATH"] = cls._old_prov_env
+        if cls._old_tools_env is None:
+            os.environ.pop("FORGE_TOOLS_DIR", None)
+        else:
+            os.environ["FORGE_TOOLS_DIR"] = cls._old_tools_env
+        cls._suite_tmpdir.cleanup()
 
     def test_01_sdk_exports_and_version(self):
         import forge
@@ -204,27 +283,29 @@ class TestForgeCoreSuite(unittest.TestCase):
             difficulty=challenge_data["difficulty"],
         )
 
-        arena = Arena(config=ArenaConfig(max_generations=2, population_size=6, elite_count=2, verbose=False))
-        for name in ("claude", "gpt", "gemini"):
-            arena.register_provider(name, mock_provider(name))
+        with _isolated_forge_state() as (_, prov_file, _):
+            arena = Arena(config=ArenaConfig(max_generations=2, population_size=6, elite_count=2, verbose=False))
+            for name in ("claude", "gpt", "gemini"):
+                arena.register_provider(name, mock_provider(name))
 
-        tournament = arena.run(challenge)
-        self.assertIsNotNone(tournament.champion)
-        self.assertGreater(tournament.champion.fitness.total, 80.0)
-        self.assertAlmostEqual(tournament.champion.fitness.correctness, 1.0, places=5)
+            tournament = arena.run(challenge)
+            self.assertIsNotNone(tournament.champion)
+            self.assertGreater(tournament.champion.fitness.total, 80.0)
+            self.assertAlmostEqual(tournament.champion.fitness.correctness, 1.0, places=5)
+            self.assertTrue(prov_file.exists())
 
-        # Replay config & A/B test
-        rcfg = create_replay_config(tournament, arena.config, seed=42)
-        rep_t = run_replay(rcfg)
-        self.assertIsNotNone(rep_t.champion)
-        self.assertGreater(rep_t.champion.fitness.total, 75.0)
-        ab = run_ab_test(
-            challenge,
-            config_a=ArenaConfig(max_generations=1, population_size=4, verbose=False),
-            config_b=ArenaConfig(max_generations=2, population_size=6, verbose=False),
-            seed=42,
-        )
-        self.assertIn("A/B Test:", ab.summary())
+            # Replay config & A/B test
+            rcfg = create_replay_config(tournament, arena.config, seed=42)
+            rep_t = run_replay(rcfg)
+            self.assertIsNotNone(rep_t.champion)
+            self.assertGreater(rep_t.champion.fitness.total, 75.0)
+            ab = run_ab_test(
+                challenge,
+                config_a=ArenaConfig(max_generations=1, population_size=4, verbose=False),
+                config_b=ArenaConfig(max_generations=2, population_size=6, verbose=False),
+                seed=42,
+            )
+            self.assertIn("A/B Test:", ab.summary())
 
     def test_06_polyglot_fitness_engine(self):
         from forge.fitness_engine import score
@@ -407,151 +488,159 @@ class TestForgeCoreSuite(unittest.TestCase):
         self.assertGreaterEqual(t.steps[1].duration_ms, 5.0)
 
     def test_09_cli_subcommands(self):
-        # Test compile
-        r_comp = subprocess.run(
-            [sys.executable, str(ROOT / "forge_cli.py"), "compile", "fn main() -> i64 { 21 * 2 }"],
-            cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-        )
-        self.assertEqual(r_comp.returncode, 0, r_comp.stderr)
-        self.assertIn("42", r_comp.stdout)
+        with _isolated_forge_state() as (_, prov_file, tools_dir):
+            sub_env = os.environ.copy()
+            sub_env["FORGE_PROVENANCE_PATH"] = str(prov_file)
+            sub_env["FORGE_TOOLS_DIR"] = str(tools_dir)
 
-        # Test check (previously crashed on tuple unpacking)
-        r_chk = subprocess.run(
-            [sys.executable, str(ROOT / "forge_cli.py"), "check", "fn main() -> i64 { 42 }"],
-            cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-        )
-        self.assertEqual(r_chk.returncode, 0, r_chk.stderr)
-        self.assertIn("OK", r_chk.stdout)
+            # Test compile
+            r_comp = subprocess.run(
+                [sys.executable, str(ROOT / "forge_cli.py"), "compile", "fn main() -> i64 { 21 * 2 }"],
+                cwd=str(ROOT), env=sub_env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+            )
+            self.assertEqual(r_comp.returncode, 0, r_comp.stderr)
+            self.assertIn("42", r_comp.stdout)
 
-        # Test demo
-        r_demo = subprocess.run(
-            [sys.executable, str(ROOT / "forge_cli.py"), "demo", "--generations", "1", "--population", "4"],
-            cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45,
-        )
-        self.assertEqual(r_demo.returncode, 0, r_demo.stderr)
-        self.assertIn("Status: completed", r_demo.stdout)
+            # Test check (previously crashed on tuple unpacking)
+            r_chk = subprocess.run(
+                [sys.executable, str(ROOT / "forge_cli.py"), "check", "fn main() -> i64 { 42 }"],
+                cwd=str(ROOT), env=sub_env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+            )
+            self.assertEqual(r_chk.returncode, 0, r_chk.stderr)
+            self.assertIn("OK", r_chk.stdout)
+
+            # Test demo (writes isolated to temp tools_dir & prov_file)
+            r_demo = subprocess.run(
+                [sys.executable, str(ROOT / "forge_cli.py"), "demo", "--generations", "1", "--population", "4"],
+                cwd=str(ROOT), env=sub_env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45,
+            )
+            self.assertEqual(r_demo.returncode, 0, r_demo.stderr)
+            self.assertIn("Status: completed", r_demo.stdout)
+            self.assertTrue((tools_dir / "champion_sort_integers.sl").exists())
+            self.assertTrue((tools_dir / "tournament_sort_integers.json").exists())
 
     def test_10_live_http_server_and_security_gates(self):
-        import forge_server
+        with _isolated_forge_state():
+            import forge_server
 
-        httpd = ThreadingHTTPServer(("127.0.0.1", 0), forge_server.ForgeHandler)
-        port = httpd.server_address[1]
-        base_url = f"http://127.0.0.1:{port}"
-        srv_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-        srv_thread.start()
+            httpd = ThreadingHTTPServer(("127.0.0.1", 0), forge_server.ForgeHandler)
+            port = httpd.server_address[1]
+            base_url = f"http://127.0.0.1:{port}"
+            srv_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            srv_thread.start()
 
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        try:
-            # 1. Public /api/health, security headers, and locked-down /api/auth-bootstrap
-            with opener.open(f"{base_url}/api/health", timeout=5) as resp:
-                self.assertEqual(resp.headers.get("X-Frame-Options"), "DENY")
-                self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
-                self.assertEqual(resp.headers.get("Referrer-Policy"), "no-referrer")
-                self.assertIn("default-src 'self'", resp.headers.get("Content-Security-Policy", ""))
-                health = json.loads(resp.read().decode("utf-8"))
-                self.assertEqual(health["status"], "ok")
-                self.assertEqual(health["artifact_types"], 18)
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            try:
+                # 1. Public /api/health, security headers, and locked-down /api/auth-bootstrap
+                with opener.open(f"{base_url}/api/health", timeout=5) as resp:
+                    self.assertEqual(resp.headers.get("X-Frame-Options"), "DENY")
+                    self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
+                    self.assertEqual(resp.headers.get("Referrer-Policy"), "no-referrer")
+                    self.assertIn("default-src 'self'", resp.headers.get("Content-Security-Policy", ""))
+                    health = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(health["status"], "ok")
+                    self.assertEqual(health["artifact_types"], 18)
 
-            # /api/auth-bootstrap must reject bare requests without same-origin headers or cross-site
-            with self.assertRaises(urllib.error.HTTPError) as boot_deny:
-                opener.open(f"{base_url}/api/auth-bootstrap", timeout=5)
-            self.assertEqual(boot_deny.exception.code, 403)
+                # /api/auth-bootstrap must reject bare requests without same-origin headers or cross-site
+                with self.assertRaises(urllib.error.HTTPError) as boot_deny:
+                    opener.open(f"{base_url}/api/auth-bootstrap", timeout=5)
+                self.assertEqual(boot_deny.exception.code, 403)
 
-            cross_req = urllib.request.Request(
-                f"{base_url}/api/auth-bootstrap",
-                headers={"Sec-Fetch-Site": "cross-site", "Origin": "http://localhost:3000"},
-            )
-            with self.assertRaises(urllib.error.HTTPError) as boot_cross:
-                opener.open(cross_req, timeout=5)
-            self.assertEqual(boot_cross.exception.code, 403)
+                cross_req = urllib.request.Request(
+                    f"{base_url}/api/auth-bootstrap",
+                    headers={"Sec-Fetch-Site": "cross-site", "Origin": "http://localhost:3000"},
+                )
+                with self.assertRaises(urllib.error.HTTPError) as boot_cross:
+                    opener.open(cross_req, timeout=5)
+                self.assertEqual(boot_cross.exception.code, 403)
 
-            boot_req = urllib.request.Request(
-                f"{base_url}/api/auth-bootstrap",
-                headers={"Sec-Fetch-Site": "same-origin"},
-            )
-            with opener.open(boot_req, timeout=5) as resp:
-                boot = json.loads(resp.read().decode("utf-8"))
-                api_key = boot["key"]
-                self.assertTrue(len(api_key) >= 16)
+                boot_req = urllib.request.Request(
+                    f"{base_url}/api/auth-bootstrap",
+                    headers={"Sec-Fetch-Site": "same-origin"},
+                )
+                with opener.open(boot_req, timeout=5) as resp:
+                    boot = json.loads(resp.read().decode("utf-8"))
+                    api_key = boot["key"]
+                    self.assertTrue(len(api_key) >= 16)
 
-            # CORS: exact server origin allowed; arbitrary localhost port rejected
-            cors_ok_req = urllib.request.Request(
-                f"{base_url}/api/health",
-                headers={"Origin": f"http://127.0.0.1:{port}"},
-            )
-            with opener.open(cors_ok_req, timeout=5) as resp:
-                self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"), f"http://127.0.0.1:{port}")
+                # CORS: exact server origin allowed; arbitrary localhost port rejected
+                cors_ok_req = urllib.request.Request(
+                    f"{base_url}/api/health",
+                    headers={"Origin": f"http://127.0.0.1:{port}"},
+                )
+                with opener.open(cors_ok_req, timeout=5) as resp:
+                    self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"), f"http://127.0.0.1:{port}")
 
-            cors_bad_req = urllib.request.Request(
-                f"{base_url}/api/health",
-                headers={"Origin": "http://127.0.0.1:9999"},
-            )
-            with opener.open(cors_bad_req, timeout=5) as resp:
-                self.assertIsNone(resp.headers.get("Access-Control-Allow-Origin"))
+                cors_bad_req = urllib.request.Request(
+                    f"{base_url}/api/health",
+                    headers={"Origin": "http://127.0.0.1:9999"},
+                )
+                with opener.open(cors_bad_req, timeout=5) as resp:
+                    self.assertIsNone(resp.headers.get("Access-Control-Allow-Origin"))
 
-            # 2. Unauthenticated request to protected route must return 401
-            with self.assertRaises(urllib.error.HTTPError) as ctx:
-                opener.open(f"{base_url}/api/models", timeout=5)
-            self.assertEqual(ctx.exception.code, 401)
+                # 2. Unauthenticated request to protected route must return 401
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    opener.open(f"{base_url}/api/models", timeout=5)
+                self.assertEqual(ctx.exception.code, 401)
 
-            headers = {"X-Forge-Key": api_key, "Content-Type": "application/json"}
+                headers = {"X-Forge-Key": api_key, "Content-Type": "application/json"}
 
-            # 3. Authenticated GET endpoints
-            for ep in ("/api/models", "/api/vendor-health", "/api/compute", "/api/budget",
-                       "/api/provenance", "/api/memory", "/api/traces", "/api/system",
-                       "/api/artifact-types", "/api/marketplace"):
-                req = urllib.request.Request(f"{base_url}{ep}", headers=headers)
-                with opener.open(req, timeout=10) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    self.assertIsInstance(data, dict)
-                    if ep == "/api/models":
-                        local_models = [m for m in data["models"] if m["name"].endswith("-local")]
-                        self.assertTrue(all(m["vendor"] == "ollama" for m in local_models))
+                # 3. Authenticated GET endpoints
+                for ep in ("/api/models", "/api/vendor-health", "/api/compute", "/api/budget",
+                           "/api/provenance", "/api/memory", "/api/traces", "/api/system",
+                           "/api/artifact-types", "/api/marketplace"):
+                    req = urllib.request.Request(f"{base_url}{ep}", headers=headers)
+                    with opener.open(req, timeout=10) as resp:
+                        data = json.loads(resp.read().decode("utf-8"))
+                        self.assertIsInstance(data, dict)
+                        if ep == "/api/models":
+                            local_models = [m for m in data["models"] if m["name"].endswith("-local")]
+                            self.assertTrue(all(m["vendor"] == "ollama" for m in local_models))
 
-            # 4. POST /api/compile & /api/score
-            comp_req = urllib.request.Request(
-                f"{base_url}/api/compile",
-                data=json.dumps({"source": "fn main() -> i64 { 6 * 7 }"}).encode("utf-8"),
-                headers=headers, method="POST",
-            )
-            with opener.open(comp_req, timeout=10) as resp:
-                comp_data = json.loads(resp.read().decode("utf-8"))
-                self.assertTrue(comp_data["success"])
-                self.assertEqual(comp_data["output"].strip(), "42")
-
-            score_req = urllib.request.Request(
-                f"{base_url}/api/score",
-                data=json.dumps({"code": "def add(a: int, b: int) -> int:\n    return a + b\n", "language": "python"}).encode("utf-8"),
-                headers=headers, method="POST",
-            )
-            with opener.open(score_req, timeout=10) as resp:
-                score_data = json.loads(resp.read().decode("utf-8"))
-                self.assertIn("total", score_data)
-                self.assertGreater(score_data["total"], 70.0)
-
-            # 5. Security Gate: /api/self-improve is disabled by default & rejects forbidden targets with 403
-            for forbidden_target in (".forge_key", ".env", "../outside.py", "forge_server.py"):
-                si_req = urllib.request.Request(
-                    f"{base_url}/api/self-improve",
-                    data=json.dumps({"instruction": "noop", "file": forbidden_target}).encode("utf-8"),
+                # 4. POST /api/compile & /api/score
+                comp_req = urllib.request.Request(
+                    f"{base_url}/api/compile",
+                    data=json.dumps({"source": "fn main() -> i64 { 6 * 7 }"}).encode("utf-8"),
                     headers=headers, method="POST",
                 )
-                with self.assertRaises(urllib.error.HTTPError) as si_ctx:
-                    opener.open(si_req, timeout=5)
-                self.assertEqual(si_ctx.exception.code, 403)
+                with opener.open(comp_req, timeout=10) as resp:
+                    comp_data = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(comp_data["success"])
+                    self.assertEqual(comp_data["output"].strip(), "42")
 
-            # 6. Security Gate: /api/export sanitizes type/model against path traversal
-            bad_export_req = urllib.request.Request(
-                f"{base_url}/api/export",
-                data=json.dumps({"type": "../evil", "model": "claude", "title": "x", "content": {}}).encode("utf-8"),
-                headers=headers, method="POST",
-            )
-            with self.assertRaises(urllib.error.HTTPError) as exp_ctx:
-                opener.open(bad_export_req, timeout=5)
-            self.assertEqual(exp_ctx.exception.code, 400)
-        finally:
-            httpd.shutdown()
-            httpd.server_close()
+                score_req = urllib.request.Request(
+                    f"{base_url}/api/score",
+                    data=json.dumps({"code": "def add(a: int, b: int) -> int:\n    return a + b\n", "language": "python"}).encode("utf-8"),
+                    headers=headers, method="POST",
+                )
+                with opener.open(score_req, timeout=10) as resp:
+                    score_data = json.loads(resp.read().decode("utf-8"))
+                    self.assertIn("total", score_data)
+                    self.assertGreater(score_data["total"], 70.0)
+
+                # 5. Security Gate: /api/self-improve is disabled by default & rejects forbidden targets with 403
+                for forbidden_target in (".forge_key", ".env", "../outside.py", "forge_server.py"):
+                    si_req = urllib.request.Request(
+                        f"{base_url}/api/self-improve",
+                        data=json.dumps({"instruction": "noop", "file": forbidden_target}).encode("utf-8"),
+                        headers=headers, method="POST",
+                    )
+                    with self.assertRaises(urllib.error.HTTPError) as si_ctx:
+                        opener.open(si_req, timeout=5)
+                    self.assertEqual(si_ctx.exception.code, 403)
+
+                # 6. Security Gate: /api/export sanitizes type/model against path traversal
+                bad_export_req = urllib.request.Request(
+                    f"{base_url}/api/export",
+                    data=json.dumps({"type": "../evil", "model": "claude", "title": "x", "content": {}}).encode("utf-8"),
+                    headers=headers, method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as exp_ctx:
+                    opener.open(bad_export_req, timeout=5)
+                self.assertEqual(exp_ctx.exception.code, 400)
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
 
     def test_11_mcp_server_jsonrpc(self):
         import forge_mcp
@@ -647,14 +736,15 @@ class TestForgeCoreSuite(unittest.TestCase):
             director_hook=director,
             verbose=False,
         )
-        arena = Arena(config=cfg)
-        for name in ("claude", "gpt", "gemini", "deepseek"):
-            arena.register_provider(name, mock_provider(name))
-        t = arena.run(challenge)
-        self.assertGreaterEqual(len(arena.kls_history), 2)
-        self.assertGreaterEqual(len(steered_calls), 2)
-        self.assertTrue(all(d["kls500_bound_satisfied"] for d in arena.kls_history))
-        self.assertIsNotNone(t.champion)
+        with _isolated_forge_state():
+            arena = Arena(config=cfg)
+            for name in ("claude", "gpt", "gemini", "deepseek"):
+                arena.register_provider(name, mock_provider(name))
+            t = arena.run(challenge)
+            self.assertGreaterEqual(len(arena.kls_history), 2)
+            self.assertGreaterEqual(len(steered_calls), 2)
+            self.assertTrue(all(d["kls500_bound_satisfied"] for d in arena.kls_history))
+            self.assertIsNotNone(t.champion)
 
         # 4. Test Lean 4 formal proof scorer (kernel trust level zero vs `sorry` penalty)
         valid_lean4 = """
@@ -833,20 +923,151 @@ class TestForgeCoreSuite(unittest.TestCase):
         self.assertIsNotNone(t_elitism.champion)
         self.assertEqual(t_elitism.champion.id, "g0")
 
-        # 6. Arena champion benchmark executes real multi-run timing samples
-        ch = Challenge(
-            name="Bench Test",
-            description="Sort integers",
-            function_signature="fn sort(arr: [i64]) -> [i64]",
-            test_cases=[{"input": "[3, 1, 2]", "expected": "[1, 2, 3]"}],
-        )
-        arena = Arena(config=ArenaConfig(max_generations=1, population_size=4, elite_count=1, benchmark_runs=5, verbose=False))
-        arena.register_provider("claude", mock_provider("claude"))
-        arena.register_provider("gpt", mock_provider("gpt"))
-        t_bench = arena.run(ch)
-        self.assertIsNotNone(t_bench.champion)
-        self.assertIsNotNone(t_bench.champion.benchmark)
-        self.assertEqual(t_bench.champion.benchmark.runs, 5)
+        # 6. Arena champion benchmark executes real multi-run timing samples (isolated provenance)
+        with _isolated_forge_state():
+            ch = Challenge(
+                name="Bench Test",
+                description="Sort integers",
+                function_signature="fn sort(arr: [i64]) -> [i64]",
+                test_cases=[{"input": "[3, 1, 2]", "expected": "[1, 2, 3]"}],
+            )
+            arena = Arena(config=ArenaConfig(max_generations=1, population_size=4, elite_count=1, benchmark_runs=5, verbose=False))
+            arena.register_provider("claude", mock_provider("claude"))
+            arena.register_provider("gpt", mock_provider("gpt"))
+            t_bench = arena.run(ch)
+            self.assertIsNotNone(t_bench.champion)
+            self.assertIsNotNone(t_bench.champion.benchmark)
+            self.assertEqual(t_bench.champion.benchmark.runs, 5)
+
+    def test_15_phase2_portability_mcp_server_and_packaging(self):
+        from forge.compiler import _platform_lib_name, _detect_vitalis_root
+        import forge_mcp
+        import forge_server
+
+        # 1. Cross-platform Vitalis shared library filename & sibling auto-detection
+        self.assertEqual(_platform_lib_name("win32"), "vitalis.dll")
+        self.assertEqual(_platform_lib_name("linux"), "libvitalis.so")
+        self.assertEqual(_platform_lib_name("darwin"), "libvitalis.dylib")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            fake_repo = workspace / "the-forge"
+            fake_repo.mkdir()
+            sibling_vitalis = workspace / "vitalis"
+            (sibling_vitalis / "target" / "release").mkdir(parents=True)
+            so_path = sibling_vitalis / "target" / "release" / "libvitalis.so"
+            so_path.write_bytes(b"fake-so")
+            dylib_path = sibling_vitalis / "target" / "release" / "libvitalis.dylib"
+            dylib_path.write_bytes(b"fake-dylib")
+
+            detected_linux = _detect_vitalis_root(env_root="", repo_root=fake_repo, platform="linux")
+            self.assertEqual(detected_linux, sibling_vitalis.resolve())
+
+            detected_macos = _detect_vitalis_root(env_root="", repo_root=fake_repo, platform="darwin")
+            self.assertEqual(detected_macos, sibling_vitalis.resolve())
+
+            # Subdirectory ./vitalis takes precedence over ../vitalis
+            nested_vitalis = fake_repo / "vitalis"
+            nested_vitalis.mkdir()
+            (nested_vitalis / "Cargo.toml").write_text("[package]\nname='vitalis'\n", encoding="utf-8")
+            detected_nested = _detect_vitalis_root(env_root="", repo_root=fake_repo, platform="linux")
+            self.assertEqual(detected_nested, nested_vitalis.resolve())
+
+        # Also verify vitalis_ffi._find_dll cross-platform resolution directly without loading foreign binaries
+        vitalis_ffi_src = (ROOT / "forge" / "vitalis_ffi.py").read_text(encoding="utf-8")
+        ffi_ns = {"__file__": str(ROOT / "forge" / "vitalis_ffi.py")}
+        prefix = vitalis_ffi_src.split("_dll_path = _find_dll()")[0]
+        exec(compile(prefix, str(ROOT / "forge" / "vitalis_ffi.py"), "exec"), ffi_ns)
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            fake_repo = workspace / "the-forge"
+            fake_repo.mkdir()
+            sibling_v = workspace / "vitalis" / "target" / "release"
+            sibling_v.mkdir(parents=True)
+            fake_so = sibling_v / "libvitalis.so"
+            fake_so.write_bytes(b"elf")
+            fake_dylib = sibling_v / "libvitalis.dylib"
+            fake_dylib.write_bytes(b"macho")
+            fake_dll = sibling_v / "vitalis.dll"
+            fake_dll.write_bytes(b"pe")
+            with mock.patch.dict(os.environ, {"VITALIS_LIB_PATH": "", "SLANG_LIB_PATH": ""}):
+                self.assertEqual(
+                    Path(ffi_ns["_find_dll"](platform="linux", env_root="", base_dir=str(fake_repo))).resolve(),
+                    fake_so.resolve(),
+                )
+                self.assertEqual(
+                    Path(ffi_ns["_find_dll"](platform="darwin", env_root="", base_dir=str(fake_repo))).resolve(),
+                    fake_dylib.resolve(),
+                )
+                self.assertEqual(
+                    Path(ffi_ns["_find_dll"](platform="win32", env_root="", base_dir=str(fake_repo))).resolve(),
+                    fake_dll.resolve(),
+                )
+
+        # 2. forge_mcp.py schema & description accuracy
+        tools_by_name = {t["name"]: t for t in forge_mcp.TOOLS}
+        score_enum = set(tools_by_name["vitalis_score"]["inputSchema"]["properties"]["language"]["enum"])
+        for lang in ("vitalis", "lean4", "hcl", "yaml", "dockerfile"):
+            self.assertIn(lang, score_enum)
+        orch_desc = tools_by_name["forge_orchestrate"]["description"].lower()
+        self.assertIn("vitalis .sl", orch_desc)
+        self.assertIn("arena", orch_desc)
+
+        # 3. forge_server.py _api_export uses PROJECT_ROOT (not Path.cwd()) and _api_native uses shutil.which('code')
+        with _isolated_forge_state(), tempfile.TemporaryDirectory() as tmp_proj, tempfile.TemporaryDirectory() as other_cwd:
+            fake_proj = Path(tmp_proj).resolve()
+            (fake_proj / "README.md").write_text("test", encoding="utf-8")
+
+            responses = []
+            handler = forge_server.ForgeHandler.__new__(forge_server.ForgeHandler)
+            handler._json_response = lambda data, status=200: responses.append((status, data))
+
+            orig_cwd = os.getcwd()
+            try:
+                os.chdir(other_cwd)
+                with mock.patch.object(forge_server, "PROJECT_ROOT", fake_proj), \
+                     mock.patch.dict(os.environ, {"FORGE_IDE_TARGETS": "vscode,cursor,windsurf"}):
+                    handler._api_export({
+                        "type": "research",
+                        "model": "claude",
+                        "title": "ExportTest",
+                        "content": {"response": "hello"},
+                    })
+            finally:
+                os.chdir(orig_cwd)
+
+            self.assertTrue(responses and responses[-1][0] == 200)
+            self.assertTrue((fake_proj / ".vscode" / "forge-export.json").is_file())
+            self.assertTrue(any((fake_proj / ".cursor" / "forge-context").glob("*.json")))
+            self.assertTrue(any((fake_proj / ".windsurf" / "forge-context").glob("*.json")))
+            self.assertFalse((Path(other_cwd) / ".vscode").exists())
+
+            # _api_native action="ide" resolves via shutil.which("code")
+            responses.clear()
+            with mock.patch.object(forge_server, "PROJECT_ROOT", fake_proj), \
+                 mock.patch.object(forge_server.shutil, "which", return_value="C:\\VSCode\\code.cmd"), \
+                 mock.patch.object(forge_server.subprocess, "run") as mock_run:
+                handler._api_native({"action": "ide", "target": "README.md"})
+                mock_run.assert_called_once_with(
+                    ["C:\\VSCode\\code.cmd", str((fake_proj / "README.md").resolve())],
+                    shell=False,
+                    check=False,
+                )
+            self.assertEqual(responses[-1][0], 200)
+
+            responses.clear()
+            with mock.patch.object(forge_server, "PROJECT_ROOT", fake_proj), \
+                 mock.patch.object(forge_server.shutil, "which", return_value=None):
+                handler._api_native({"action": "ide", "target": "README.md"})
+            self.assertEqual(responses[-1][0], 501)
+
+        # 4. pyproject.toml validity & dev pytest extra
+        pyproject_path = ROOT / "pyproject.toml"
+        self.assertTrue(pyproject_path.is_file())
+        pp = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+        self.assertEqual(pp["project"]["name"], "the-forge")
+        self.assertEqual(pp["project"]["dependencies"], [])
+        self.assertIn("pytest>=8.3", pp["project"]["optional-dependencies"]["dev"])
 
 
 if __name__ == "__main__":

@@ -281,8 +281,9 @@ def _safe_slug(name: str) -> str:
 
 def _save_results(tournament, challenge):
     if tournament.champion:
-        tools_dir = Path(__file__).resolve().parent / "tools"
-        tools_dir.mkdir(exist_ok=True)
+        env_tools_dir = os.environ.get("FORGE_TOOLS_DIR", "").strip()
+        tools_dir = Path(env_tools_dir) if env_tools_dir else (Path(__file__).resolve().parent / "tools")
+        tools_dir.mkdir(parents=True, exist_ok=True)
         tools_dir_resolved = tools_dir.resolve()
         slug = _safe_slug(challenge.name)
 
