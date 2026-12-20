@@ -413,16 +413,18 @@ def _vitalis_correctness(code: str) -> DimensionScore:
 
     try:
         from .compiler import type_check, validate_safety
-        ok, errors = type_check(code)
-        if not ok:
-            flags.append(f"TYPE_CHECK_ERROR: {'; '.join(errors[:2])}")
-            score -= 0.35
+        tc_res = type_check(code)
+        if not tc_res.success:
+            err_msg = (tc_res.error or "Type check failed").strip()
+            flags.append(f"TYPE_CHECK_ERROR: {err_msg[:180]}")
+            score -= 0.45
         safe_ok, violations = validate_safety(code)
         if not safe_ok:
             flags.append(f"SAFETY_VIOLATION: {'; '.join(violations[:2])}")
-            score -= 0.40
-    except Exception:
-        pass
+            score -= 0.45
+    except Exception as exc:
+        flags.append(f"COMPILER_CHECK_EXCEPTION: {exc}")
+        score -= 0.30
 
     if code.count("{") != code.count("}"):
         flags.append("UNBALANCED_BRACES")
@@ -771,17 +773,23 @@ _config_set = {
 
 
 def _lean4_correctness(code: str) -> DimensionScore:
-    """Kernel-trust-level-zero Lean 4 formal proof correctness scorer (KLS500 standard)."""
+    """Lean 4 proof correctness scorer: runs local lean kernel if installed, else structural heuristic."""
+    import shutil
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
     flags = []
-    score = 0.85
+    score = 0.70
     stripped = code.strip()
     if len(stripped) < 15:
         return DimensionScore(0.0, "Empty or trivial proof", ["TRIVIAL"])
 
     # Penalize unproven `sorry` / `admit` axiom placeholders heavily
-    if re.search(r"\b(sorry|admit)\b", stripped):
-        flags.append("SORRY_AXIOM_DETECTED (violates kernel trust level zero)")
-        score -= 0.55
+    has_sorry = bool(re.search(r"\b(sorry|admit)\b", stripped))
+    if has_sorry:
+        flags.append("SORRY_AXIOM_DETECTED (unproven placeholder)")
+        score -= 0.50
 
     # Check for formal theorem / lemma / def declarations
     decls = re.findall(r"\b(theorem|lemma|def|structure|inductive)\s+\w+", stripped)
@@ -795,12 +803,52 @@ def _lean4_correctness(code: str) -> DimensionScore:
         flags.append("UNBALANCED_PARENS")
         score -= 0.30
 
-    rationale = "Lean 4 formal proof structure verified (zero sorry axioms)" if not flags else "; ".join(flags[:2])
-    return DimensionScore(max(0.0, min(1.0, score)), rationale, flags)
+    lean_bin = shutil.which("lean")
+    if lean_bin:
+        tmp_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", suffix=".lean", delete=False, encoding="utf-8") as tf:
+                tf.write(stripped)
+                tmp_path = Path(tf.name)
+            proc = subprocess.run(
+                [lean_bin, str(tmp_path)],
+                capture_output=True,
+                text=True,
+                timeout=5.0,
+            )
+            if proc.returncode == 0 and not has_sorry:
+                return DimensionScore(
+                    max(0.0, min(1.0, score + 0.15)),
+                    "Lean 4 kernel verification passed (zero sorry axioms)",
+                    flags,
+                )
+            err_lines = (proc.stderr or proc.stdout or "Lean kernel check failed").strip().splitlines()
+            err_line = err_lines[0][:160] if err_lines else "Lean kernel check failed"
+            flags.append(f"LEAN_KERNEL_ERROR: {err_line}")
+            score = min(score, 0.35)
+            return DimensionScore(max(0.0, score), "; ".join(flags[:2]), flags)
+        except Exception:
+            flags.append("LEAN_KERNEL_UNAVAILABLE")
+        finally:
+            if tmp_path is not None:
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    # Cap heuristic confidence strictly when lean kernel was not executed
+    heuristic_cap = 0.80
+    capped_score = max(0.0, min(heuristic_cap, score))
+    if not flags:
+        rationale = "Lean 4 structural syntax heuristic passed (install lean4/lake for kernel verification)"
+        flags.append("HEURISTIC_ONLY_NO_LEAN_KERNEL")
+    else:
+        rationale = "; ".join(flags[:2])
+    return DimensionScore(capped_score, rationale, flags)
 
 
 def _lean4_robustness(code: str) -> DimensionScore:
-    """Evaluate tactic completeness and #print axioms verification in Lean 4."""
+    """Evaluate tactic completeness and #print axioms markers in Lean 4."""
     flags = []
     score = 0.65
     if re.search(r"\bby\b", code):
@@ -815,7 +863,7 @@ def _lean4_robustness(code: str) -> DimensionScore:
     if re.search(r"\b(sorry|admit)\b", code):
         score -= 0.40
         flags.append("UNPROVEN_SUBGOAL")
-    rationale = "Kernel trust level zero verification ready" if score >= 0.8 else "Formal proof robustness analysis"
+    rationale = "Structural tactic completeness passed (requires lean4/lake for kernel verification)" if score >= 0.8 else "Formal proof structural analysis"
     return DimensionScore(max(0.0, min(1.0, score)), rationale, flags)
 
 

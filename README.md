@@ -182,8 +182,8 @@ print(result.leaderboard())
 | `extension` | TypeScript | VS Code extension with package.json, tsconfig |
 | `docker` | Dockerfile | Dockerfile + docker-compose.yml |
 | `skill` | Vitalis .sl | Native JIT-compiled hot-path function |
-| `full_project` | Python | Multi-file production project scaffold with tests & Docker |
-| `lean4_proof` | Lean 4 | Formal mathematical proof & invariant specification (kernel trust level zero) |
+| `full_project` | Python | Single-module production Python project scaffold with run/service wiring |
+| `lean4_proof` | Lean 4 | Lean 4 proof project scaffold with structural syntax check (run `lake`/`lean` locally for kernel verification) |
 
 ### Scoring Pipeline
 
@@ -216,8 +216,8 @@ Every artifact type gets full deployment wiring:
 | `go_service` | `main.go`, `go.mod`, `Makefile`, `Dockerfile` |
 | `react_app` | `Component.tsx`, `package.json` |
 | `terraform` | `main.tf`, `backend.tf`, `terraform.tfvars.example` |
-| `full_project` | Multi-file tree parsed from `# === FILE: path ===` markers + `README.md` |
-| `lean4_proof` | `Proof.lean`, `lakefile.lean`, `lean-toolchain`, `README.md` (kernel trust level zero) |
+| `full_project` | `agent.py`, `requirements.txt`, `run.sh`, `agent.service`, `.env.example` |
+| `lean4_proof` | `Proof.lean`, `lakefile.lean`, `lean-toolchain`, `README.md` (structural check; run `lake build` for kernel verification) |
 
 ---
 
@@ -350,17 +350,31 @@ run shell commands. It's hardened as follows:
 | **CORS & Headers** | `Access-Control-Allow-Origin` is locked to the exact server origin only. All HTML and API responses emit `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`. |
 | **Shell execution** | The cowork agent loop's `<execute_powershell>` tags and GUI keystroke automation are **disabled by default**. Enable with `FORGE_ALLOW_SHELL_EXEC=true`, and even then every command is checked against the governance `PolicyEngine` (including a dedicated PowerShell/shell denylist) before it runs. |
 | **Self-improve gate** | `POST /api/self-improve` is **disabled by default** (`FORGE_ALLOW_SELF_IMPROVE=true` opt-in), confined to project files, fitness-gated, and validated by `PolicyEngine.check_patch` before writing or reloading. |
-| **URL fetch gate** | URL context scraping (`_inject_url_context`) is **disabled by default** (`FORGE_ENABLE_URL_FETCH=true` opt-in) and blocks private, loopback, link-local, and credentialed URLs with bounded reads. |
+| **URL fetch gate** | URL context scraping (`_inject_url_context`) is **disabled by default** (`FORGE_ENABLE_URL_FETCH=true` opt-in), blocks private/loopback/link-local/credentialed URLs with bounded reads, and proxies matched public URLs through `https://r.jina.ai/<url>` for Markdown extraction. |
 | **Path jailing** | Self-improve patch targets, IDE exports (`/api/export`, `/api/cowork`), and generated-artifact deploys are resolved and confined to their target directories with strict identifier sanitization. |
 | **Secret files** | `/api/analyze-file` refuses to read files matching common credential patterns (`.env`, `.pem`, `id_rsa`, `.aws/credentials`, etc.). |
 | **Budget gate** | Every LLM-calling endpoint checks the cost tracker first and returns `402` once `FORGE_BUDGET_USD` is exhausted, instead of spending past the cap. |
 | **Fitness gate (fail-closed)** | If the self-improvement sandbox can't evaluate a patch, the patch is rejected rather than applied. |
-| **Governed deploys** | Every artifact from the Agent Factory is checked by the `PolicyEngine` (AST-based dangerous-call detection, not just substring matching) before `deployer.py` will compile and run it. |
+| **Governed deploys** | Every artifact from the Agent Factory is audited by the `PolicyEngine` (AST-based dangerous-call and Python introspection detection); `deployer.py` refuses to write artifacts when any blocking policy violation is detected unless `allow_unsafe=True` is explicitly passed. |
 
 **Local-only tool, not a public service.** The Forge is designed to run on your
 own machine for your own use. Don't put it on the public internet: the auth
 key is a shared secret, not a full identity/authorization system, and features
 like self-improvement and shell exec are inherently high-privilege.
+
+## Known Limitations & Security Boundaries
+
+1. **No OS-Level Sandbox in `.sl` Python Fallback:**
+   When the native `vitalis` shared library is not configured via `VITALIS_ROOT` / `VITALIS_LIB_PATH`, `.sl` code is AST-checked (blocking imports, dunder/private attribute access, lambdas, and non-allowlisted calls) and executed in a local `python -I` subprocess. `python -I` isolates Python environment variables, not the operating system: it is **not** a container, VM, seccomp profile, or Windows JobObject sandbox. Do not expose `forge_server.py` or `forge_mcp.py` to untrusted networks or untrusted third-party prompts outside an isolated container or VM.
+2. **Vitalis Native FFI Requires a Separate Rust Build (`ModernOps888/vitalis`):**
+   This repository does not bundle precompiled `vitalis.dll`, `libvitalis.so`, or `libvitalis.dylib` binaries. Without `VITALIS_ROOT` or `VITALIS_LIB_PATH` pointing to a locally built `vitalis` checkout, The Forge runs its built-in pure-Python `.sl` subset interpreter and Python statistical math fallbacks rather than native Cranelift JIT codegen.
+3. **Lean 4 Scoring is a Structural Heuristic Unless `lean` is Installed:**
+   The `lean4_proof` scorer invokes local `lean` if found on `PATH`; otherwise it runs a static structural syntax heuristic (checking declarations, balanced parentheses, and absence of `sorry`/`admit` placeholders) with capped confidence. Full mathematical proof verification requires running `lake build` or `lean Proof.lean` locally with an installed Lean 4 toolchain.
+4. **Evolution Refines Generation 0 Seeds (No De Novo Algorithm Synthesis):**
+   Generation 0 queries LLMs (with up to 2 compiler-error reflection retries) to synthesize candidate implementations. Generations `1..N` apply heuristic crossover (line/block swaps) and local mutations (guard insertion, constant perturbation, variable renaming) without further LLM calls, so they refine working seeds rather than inventing new algorithms from scratch.
+5. **Opt-In URL Fetching (`r.jina.ai`) & PowerShell Execution Guardrails:**
+   - Setting `FORGE_ENABLE_URL_FETCH=true` proxies matched public URLs in prompts through the third-party service `https://r.jina.ai/<url>` for Markdown extraction. Do not paste confidential, pre-signed, or token-bearing URLs when URL fetching is enabled.
+   - Setting `FORGE_ALLOW_SHELL_EXEC=true` permits LLM output to execute host PowerShell commands. `PolicyEngine` regex filters act as defense-in-depth guardrails and are not an unbypassable OS shell sandbox.
 
 ---
 
@@ -740,7 +754,7 @@ MIT License: see [LICENSE](LICENSE) for details.
 - **KLS Stochastic Localization Tilt Selection (`forge/evolution.py`)**: Added `StochasticLocalizationState` and `stochastic_localization_select()` implementing Eldan / Song-Zhang (2026, `arXiv:2610.01447`) continuous measure-tilting over isotropically preconditioned 64D code embeddings with quadratic confinement and standardized advantage weighting.
 - **KLS Isoperimetric & Poincaré Spectral Diagnostics (`forge/benchmark.py`)**: Added `kls_spectral_diagnostics()` computing empirical fitness variance $\mathrm{Var}_\mu(f)$, discrete Dirichlet gradient energy $\mathbb{E}_\mu[\|\nabla_{\mathcal{G}} f\|^2]$, the Poincaré ratio $\hat{C}_{\text{Poincaré}}$ (`KLS500` bound verification $\le 500$), and Silverman KDE median hyperplane cut conductance $\hat{\psi}_{\text{KLS}}$.
 - **Multi-Trajectory Dead-End Pruning & Human-Director Steering (`forge/arena.py`)**: Added `_prune_dead_end_trajectories()` and `director_hook` in `Arena` to prune stagnant lineages and focus population evaluations on high-gradient trajectories. Verified in a 10-seed A/B benchmark: **+6.38 mean population fitness gain** (`92.31` vs `85.93`), **59.5% variance reduction**, Welch's $t = 4.59$ ($p < 0.001$), and Cohen's $d = 2.0527$.
-- **18th Artifact Type: Lean 4 Formal Proof & Kernel Verification (`forge/factory.py`, `forge/deployer.py`, `forge/fitness_engine.py`)**: Added `lean4_proof` (`Proof.lean`, `lakefile.lean`, `lean-toolchain`) and a dedicated Lean 4 fitness scorer that enforces zero `sorry`/`admit` axioms (`SORRY_AXIOM_DETECTED`) and verifies `#print axioms` kernel-trust-level-zero structure.
+- **18th Artifact Type: Lean 4 Formal Proof Scaffold & Structural Scorer (`forge/factory.py`, `forge/deployer.py`, `forge/fitness_engine.py`)**: Added `lean4_proof` (`Proof.lean`, `lakefile.lean`, `lean-toolchain`) and a dedicated Lean 4 fitness scorer that penalizes `sorry`/`admit` placeholders (`SORRY_AXIOM_DETECTED`) and checks structural syntax (invoking local `lean` when installed, or heuristic scoring otherwise).
 - **v2.4.0 Foundation**: Sandboxed pure-Python `.sl` lexer/parser/type-checker/interpreter fallback, AST alias-resolving `PolicyEngine`, SHA-256 parent-link tamper detection, and stdout-isolated JSON-RPC 2.0 MCP server.
 
 </details>

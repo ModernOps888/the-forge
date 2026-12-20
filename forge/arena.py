@@ -591,7 +591,33 @@ class Arena:
         if champion is not None and champion.id in pareto_ids:
             champion.status = SubmissionStatus.PROMOTED
             if champion.compilation is not None and champion.benchmark is None:
-                champion.benchmark = compute_benchmark([champion.compilation.compile_time_ms] * max(2, min(5, self.config.benchmark_runs)))
+                bench_runs = max(3, min(8, self.config.benchmark_runs))
+                bench_source = champion.source_code
+                if challenge.test_cases:
+                    tc0 = challenge.test_cases[0]
+                    call = tc0.get("call", "")
+                    if not call and "input" in tc0:
+                        fn_name = self._infer_fn_name(challenge.function_signature)
+                        call = f"{fn_name}({tc0['input']})"
+                    if call:
+                        ret_type = self._infer_return_type(challenge.function_signature)
+                        clean_src = self._strip_existing_main(champion.source_code)
+                        bench_source = f"{clean_src}\n\nfn main() -> {ret_type} {{\n    {call}\n}}"
+                raw_times = _c.benchmark_execution(
+                    bench_source,
+                    runs=bench_runs,
+                    timeout_per_run=self.config.execution_timeout_sec,
+                )
+                valid_times = [t for t in raw_times if t != float("inf")]
+                if not valid_times and bench_source != champion.source_code:
+                    raw_times = _c.benchmark_execution(
+                        champion.source_code,
+                        runs=bench_runs,
+                        timeout_per_run=self.config.execution_timeout_sec,
+                    )
+                    valid_times = [t for t in raw_times if t != float("inf")]
+                if valid_times:
+                    champion.benchmark = compute_benchmark(valid_times)
 
         if tournament_id and champion is not None and champion.fitness is not None:
             get_provenance().record(

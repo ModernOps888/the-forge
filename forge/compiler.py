@@ -464,30 +464,80 @@ def _transpile_sl_to_python(source: str) -> tuple[bool, CompilationGate, str, li
     except SyntaxError as e:
         return False, CompilationGate.PARSE, f"Parse error: {e.msg} (line {e.lineno})", warnings
 
-    # Type-check undefined function calls and argument counts
+    # Type-check undefined function calls, argument counts, and AST sandbox safety
     builtin_allowed = {
         "_tick", "_SlList", "range", "len", "min", "max", "abs", "int", "float", "str", "bool",
         "isinstance", "list", "merge_sorted", "insertion_sort", "array_concat", "print",
     }
+    safe_sllist_methods = {"len", "get", "set", "push", "slice"}
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            callee = node.func.id
-            if callee not in defined_fns and callee not in builtin_allowed:
+        # Reject all import statements in transpiled .sl code
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            return (
+                False,
+                CompilationGate.CAPABILITY,
+                "Capability error: import statements are forbidden in .sl sandbox",
+                warnings,
+            )
+        # Reject all private/dunder attribute traversal (blocks __class__, __base__, __subclasses__, __globals__, etc.)
+        if isinstance(node, ast.Attribute):
+            if node.attr.startswith("_"):
                 return (
                     False,
-                    CompilationGate.TYPE_CHECK,
-                    f"Type error: undefined function '{callee}'",
+                    CompilationGate.CAPABILITY,
+                    f"Capability error: forbidden attribute access '.{node.attr}'",
                     warnings,
                 )
-            if callee in defined_fns:
-                expected_arity = len(defined_fns[callee][0])
-                if len(node.args) != expected_arity:
+        # Reject lambda expressions
+        if isinstance(node, ast.Lambda):
+            return (
+                False,
+                CompilationGate.CAPABILITY,
+                "Capability error: lambda expressions are forbidden in .sl sandbox",
+                warnings,
+            )
+        # Reject direct dunder name access (e.g. __builtins__, __import__, __loader__)
+        if isinstance(node, ast.Name) and node.id.startswith("__"):
+            return (
+                False,
+                CompilationGate.CAPABILITY,
+                f"Capability error: forbidden identifier '{node.id}'",
+                warnings,
+            )
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name):
+                callee = node.func.id
+                if callee not in defined_fns and callee not in builtin_allowed:
                     return (
                         False,
                         CompilationGate.TYPE_CHECK,
-                        f"Type error: function '{callee}' expected {expected_arity} argument(s), got {len(node.args)}",
+                        f"Type error: undefined function '{callee}'",
                         warnings,
                     )
+                if callee in defined_fns:
+                    expected_arity = len(defined_fns[callee][0])
+                    if len(node.args) != expected_arity:
+                        return (
+                            False,
+                            CompilationGate.TYPE_CHECK,
+                            f"Type error: function '{callee}' expected {expected_arity} argument(s), got {len(node.args)}",
+                            warnings,
+                        )
+            elif isinstance(node.func, ast.Attribute):
+                if node.func.attr not in safe_sllist_methods:
+                    return (
+                        False,
+                        CompilationGate.CAPABILITY,
+                        f"Capability error: method call '.{node.func.attr}()' is not allowed in .sl sandbox",
+                        warnings,
+                    )
+            else:
+                return (
+                    False,
+                    CompilationGate.CAPABILITY,
+                    f"Capability error: indirect call target '{type(node.func).__name__}' is forbidden in .sl sandbox",
+                    warnings,
+                )
 
     return True, CompilationGate.TYPE_CHECK, py_source, warnings
 
@@ -1039,6 +1089,13 @@ def validate_safety(source_code: str) -> tuple[bool, list[str]]:
         "env_get":     "Unauthorized env var access",
         "process_exec":"Unauthorized process execution",
         "dlopen":      "Unauthorized dynamic library load",
+        "__subclasses__": "Unauthorized Python introspection (__subclasses__)",
+        "__globals__": "Unauthorized Python introspection (__globals__)",
+        "__builtins__": "Unauthorized Python introspection (__builtins__)",
+        "__class__":   "Unauthorized Python introspection (__class__)",
+        "__base__":    "Unauthorized Python introspection (__base__)",
+        "BuiltinImporter": "Unauthorized Python loader access (BuiltinImporter)",
+        "load_module": "Unauthorized dynamic module load (load_module)",
     }
     violations = [msg for pat, msg in denied.items() if pat in source_code]
     code_flat = source_code.replace(" ", "").lower()

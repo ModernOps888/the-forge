@@ -206,6 +206,14 @@ class Tournament:
     def champion(self) -> Optional[Submission]:
         if not self.generations:
             return None
-        last = self.generations[-1]
-        ranked = last.ranked
-        return ranked[0] if ranked else None
+        best: Optional[Submission] = None
+        for gen in self.generations:
+            ranked = gen.ranked
+            if ranked:
+                candidate = ranked[0]
+                if best is None or (
+                    candidate.fitness is not None
+                    and (best.fitness is None or candidate.fitness.total > best.fitness.total)
+                ):
+                    best = candidate
+        return best

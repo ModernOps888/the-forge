@@ -221,6 +221,14 @@ class PolicyEngine:
     }
     _AST_NETWORK_BARE = {"urlopen", "HTTPConnection", "HTTPSConnection"}
 
+    _DUNDER_INTROSPECTION_PATTERNS = (
+        "__subclasses__",
+        "__globals__",
+        "__builtins__",
+        "BuiltinImporter",
+        "load_module",
+    )
+
     # Dedicated shell / PowerShell denylist patterns so non-Python commands
     # never fail-open when Python ast.parse raises SyntaxError.
     _SHELL_FILE_RE = re.compile(
@@ -351,6 +359,14 @@ class PolicyEngine:
                     "action": "block",
                     "description": f"Patch introduces blocked process/eval operation(s): {sorted(new_calls)}",
                 })
+        for pat in self._DUNDER_INTROSPECTION_PATTERNS:
+            if pat in patched_source and pat not in baseline_source:
+                violations.append({
+                    "policy": "no_process_exec",
+                    "action": "block",
+                    "description": f"Patch introduces forbidden Python introspection pattern: {pat}",
+                })
+                break
         return violations
 
     def _evaluate(self, policy: Policy, context: dict) -> bool:
@@ -378,6 +394,8 @@ class PolicyEngine:
             if call_names is not None and self._matches_any(call_names, self._AST_PROCESS_CALLS, self._AST_PROCESS_BARE):
                 return True
             if (is_shell or call_names is None) and self._SHELL_PROC_RE.search(source):
+                return True
+            if any(p in source for p in self._DUNDER_INTROSPECTION_PATTERNS):
                 return True
             return any(p in source for p in ("process_exec", "dlopen", "std::process::Command"))
         if policy.check == "budget_check":

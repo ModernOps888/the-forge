@@ -45,6 +45,8 @@ class DeploymentResult:
     instructions: str            # human-readable what to do next
     mcp_config: Optional[dict] = None  # if applicable
     policy_violations: list[dict] = field(default_factory=list)
+    success: bool = True
+    blocked: bool = False
 
     def summary(self) -> str:
         lines = [
@@ -69,15 +71,17 @@ def deploy(
     result: FactoryResult,
     target_dir: Optional[Path] = None,
     deploy_dir: Optional[Path] = None,
+    allow_unsafe: bool = False,
 ) -> DeploymentResult:
     """
     Wire a factory result into its deployment target.
-    
+
     Args:
         result: FactoryResult from factory.build()
         target_dir: Optional override for deployment directory
         deploy_dir: Alias for target_dir
-    
+        allow_unsafe: Explicit opt-in to deploy despite blocking PolicyEngine violations
+
     Returns:
         DeploymentResult with all generated files and run commands
     """
@@ -87,15 +91,41 @@ def deploy(
     art = result.winner
     base = result.output_path or (Path(__file__).resolve().parent.parent / "output" / result.run_id)
     out_dir = Path(target_dir or deploy_dir or base)
-    out_dir.mkdir(parents=True, exist_ok=True)
 
     # Universal governance policy audit across all deployed artifacts
-    violations = []
+    violations: list[dict] = []
     try:
         policy = get_policy_engine()
-        violations = policy.check_all({"source_code": art.source})
-    except Exception:
-        pass
+        violations = policy.check_all({
+            "source_code": art.source,
+            "language": art.language or "",
+        })
+    except Exception as exc:
+        violations = [{
+            "policy": "policy_engine_error",
+            "action": "block",
+            "description": f"Policy audit failed closed: {exc}",
+        }]
+
+    blocking = [v for v in violations if v.get("action") == "block"]
+    if blocking and not allow_unsafe:
+        reasons = "; ".join(
+            f"{v.get('policy', 'policy')}: {v.get('description', '')}"
+            for v in blocking[:3]
+        )
+        return DeploymentResult(
+            artifact_type=art.artifact_type or "generic",
+            run_id=result.run_id,
+            output_path=out_dir,
+            files_created=[],
+            commands=[],
+            instructions=f"Deployment blocked by governance policy ({len(blocking)} violation(s)): {reasons}",
+            policy_violations=violations,
+            success=False,
+            blocked=True,
+        )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     deployers = {
         "mcp_server":   _deploy_mcp_server,

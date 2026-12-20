@@ -675,10 +675,16 @@ class TestForgeCoreSuite(unittest.TestCase):
         theorem broken_kls_bound (n : Nat) : n <= 500 := by
           sorry
         """
+        import shutil
         rep_valid = fitness_score(valid_lean4, "lean4")
         rep_sorry = fitness_score(sorry_lean4, "lean4")
         self.assertEqual(rep_valid.language, "lean4")
-        self.assertGreater(rep_valid.correctness.score, 0.90)
+        if shutil.which("lean"):
+            self.assertGreater(rep_valid.correctness.score, 0.90)
+        else:
+            self.assertGreaterEqual(rep_valid.correctness.score, 0.75)
+            self.assertLessEqual(rep_valid.correctness.score, 0.80)
+            self.assertIn("structural syntax heuristic", rep_valid.correctness.rationale.lower())
         self.assertLess(rep_sorry.correctness.score, 0.50)
         self.assertGreater(rep_valid.total, rep_sorry.total + 20.0)
 
@@ -712,6 +718,135 @@ class TestForgeCoreSuite(unittest.TestCase):
         self.assertFalse(forge_server._is_safe_public_url("http://169.254.169.254/latest/meta-data/"))
         self.assertFalse(forge_server._is_safe_public_url("https://user:pass@example.com/"))
         self.assertFalse(forge_server._is_safe_public_url("file:///etc/passwd"))
+
+    def test_14_security_and_correctness_hotfix_regressions(self):
+        import shutil
+        from forge.compiler import compile_and_run, _py_run, _transpile_sl_to_python
+        from forge.governance import PolicyEngine
+        from forge.fitness_engine import score as fitness_score, _vitalis_correctness
+        from forge.factory import Artifact, FactoryResult
+        from forge.deployer import deploy
+        from forge.models import (
+            CompilationGate, Generation, Submission, FitnessScore, Tournament,
+        )
+        from forge.arena import Arena, ArenaConfig, mock_provider
+        from forge.models import Challenge
+
+        # 1. .sl Python fallback RCE payload must be REJECTED by compiler and PolicyEngine
+        rce_sl = """
+        fn main() -> i64 {
+            let subs = ().__class__.__base__.__subclasses__();
+            0
+        }
+        """
+        r_comp = compile_and_run(rce_sl)
+        self.assertFalse(r_comp.success, "RCE .sl payload must be rejected by compile_and_run")
+        self.assertEqual(r_comp.gate_reached, CompilationGate.CAPABILITY)
+
+        r_py = _py_run(rce_sl)
+        self.assertFalse(r_py.success, "RCE .sl payload must be rejected by _py_run")
+        self.assertEqual(r_py.gate_reached, CompilationGate.CAPABILITY)
+
+        pe = PolicyEngine()
+        pe_violations = pe.check_all({"source_code": rce_sl, "language": "vitalis"})
+        self.assertTrue(
+            any(v["action"] == "block" for v in pe_violations),
+            "PolicyEngine must block dunder introspection payload",
+        )
+
+        # AST-level sandbox bypass attempts (private attr, disallowed method, lambda, subscript call, import)
+        bypass_payloads = [
+            "fn main() -> i64 { let x = (1, 2); x._hidden; 0 }",
+            'fn main() -> i64 { let s = "a"; s.upper(); 0 }',
+            "fn main() -> i64 { let f = lambda x: x; 0 }",
+            "fn main() -> i64 { let a = [1, 2]; a[0](); 0 }",
+            "fn main() -> i64 { import os; 0 }",
+            "fn main() -> i64 { let b = __builtins__; 0 }",
+        ]
+        for payload in bypass_payloads:
+            ok, gate, err, _ = _transpile_sl_to_python(payload)
+            self.assertFalse(ok, f"Expected AST sandbox rejection for: {payload}")
+            self.assertIn(gate, (CompilationGate.CAPABILITY, CompilationGate.PARSE))
+
+        # 2. Unsafe and invalid .sl code must fail _vitalis_correctness()
+        unsafe_sl = 'fn main() -> i64 { process_exec("whoami"); 0 }'
+        v_unsafe = _vitalis_correctness(unsafe_sl)
+        self.assertLess(v_unsafe.score, 0.50)
+        self.assertTrue(
+            any("SAFETY_VIOLATION" in f or "TYPE_CHECK_ERROR" in f for f in v_unsafe.flags),
+            f"Expected safety/type flags, got: {v_unsafe.flags}",
+        )
+
+        invalid_sl = "fn broken(x: FAKE_TYPE) -> FAKE_TYPE { undefined_call(1, 2, 3) }"
+        v_invalid = _vitalis_correctness(invalid_sl)
+        self.assertLess(v_invalid.score, 0.60)
+        self.assertTrue(any("TYPE_CHECK_ERROR" in f for f in v_invalid.flags))
+
+        # 3. Lean 4 scorer must not falsely claim kernel verification when lean is not installed
+        if not shutil.which("lean"):
+            bogus_lean = "theorem false_math : 1 = 2 := by completely_made_up_tactic"
+            lean_rep = fitness_score(bogus_lean, "lean4")
+            self.assertLessEqual(lean_rep.correctness.score, 0.80)
+            self.assertIn("structural syntax heuristic", lean_rep.correctness.rationale.lower())
+            self.assertNotIn("formal proof structure verified", lean_rep.correctness.rationale.lower())
+
+        # 4. deployer.deploy() must enforce PolicyEngine blocking violations unless allow_unsafe=True
+        with tempfile.TemporaryDirectory() as tmp:
+            evil_dir = Path(tmp) / "blocked_run"
+            evil_art = Artifact(
+                artifact_type="agent",
+                language="python",
+                description="Unsafe subprocess agent",
+                provider_name="claude",
+                source="import subprocess\nsubprocess.Popen(['echo', 'unsafe'])\n",
+                score_total=80.0,
+            )
+            evil_fr = FactoryResult(
+                run_id="blocked_run",
+                artifact_type="agent",
+                description="Unsafe subprocess agent",
+                artifacts=[evil_art],
+                winner=evil_art,
+                output_path=evil_dir,
+            )
+            blocked_res = deploy(evil_fr)
+            self.assertFalse(blocked_res.success)
+            self.assertTrue(blocked_res.blocked)
+            self.assertEqual(blocked_res.files_created, [])
+            self.assertTrue(any(v["action"] == "block" for v in blocked_res.policy_violations))
+            self.assertFalse((evil_dir / "agent.py").exists())
+
+            # Explicit allow_unsafe=True override still works
+            override_dir = Path(tmp) / "override_run"
+            override_res = deploy(evil_fr, target_dir=override_dir, allow_unsafe=True)
+            self.assertTrue(override_res.success)
+            self.assertFalse(override_res.blocked)
+            self.assertTrue((override_dir / "agent.py").exists())
+
+        # 5. Tournament.champion returns all-time highest-scoring submission across all generations
+        sub_gen0 = Submission(id="g0", source_code="fn main() -> i64 { 1 }", fitness=FitnessScore(correctness=1.0, performance=0.98, code_quality=0.95, robustness=0.95, efficiency=0.95, novelty=0.95))
+        sub_gen1 = Submission(id="g1", source_code="fn main() -> i64 { 2 }", fitness=FitnessScore(correctness=1.0, performance=0.80, code_quality=0.80, robustness=0.80, efficiency=0.80, novelty=0.10))
+        t_elitism = Tournament(generations=[
+            Generation(number=0, submissions=[sub_gen0]),
+            Generation(number=1, submissions=[sub_gen1]),
+        ])
+        self.assertIsNotNone(t_elitism.champion)
+        self.assertEqual(t_elitism.champion.id, "g0")
+
+        # 6. Arena champion benchmark executes real multi-run timing samples
+        ch = Challenge(
+            name="Bench Test",
+            description="Sort integers",
+            function_signature="fn sort(arr: [i64]) -> [i64]",
+            test_cases=[{"input": "[3, 1, 2]", "expected": "[1, 2, 3]"}],
+        )
+        arena = Arena(config=ArenaConfig(max_generations=1, population_size=4, elite_count=1, benchmark_runs=5, verbose=False))
+        arena.register_provider("claude", mock_provider("claude"))
+        arena.register_provider("gpt", mock_provider("gpt"))
+        t_bench = arena.run(ch)
+        self.assertIsNotNone(t_bench.champion)
+        self.assertIsNotNone(t_bench.champion.benchmark)
+        self.assertEqual(t_bench.champion.benchmark.runs, 5)
 
 
 if __name__ == "__main__":
