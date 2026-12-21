@@ -737,6 +737,10 @@ the-forge/
 
 ---
 
+## 🔒 Security
+
+Please report suspected vulnerabilities privately via [GitHub Private Vulnerability Reporting](https://github.com/ModernOps888/the-forge/security/advisories/new) rather than public issues. Supported versions and sandbox/deployment boundaries are documented in [SECURITY.md](SECURITY.md).
+
 ## 📄 License
 
 MIT License: see [LICENSE](LICENSE) for details.
