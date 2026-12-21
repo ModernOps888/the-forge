@@ -9,6 +9,7 @@ No cloud required. Everything on disk, everything hash-verified.
 """
 
 from __future__ import annotations
+import logging
 
 import hashlib
 import json
@@ -83,8 +84,8 @@ class Marketplace:
                                     sk = SkillDNA.from_json(sk_json.read_text(encoding="utf-8"))
                                     if sk.verify_integrity():
                                         register_skill_in_memory(sk)
-                            except Exception:
-                                pass
+                            except Exception as _exc:
+                                logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
             except (json.JSONDecodeError, KeyError, TypeError):
                 self._index = {}
 

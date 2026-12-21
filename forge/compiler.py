@@ -13,6 +13,7 @@ Exposes the full Vitalis compiler pipeline:
 """
 
 from __future__ import annotations
+import logging
 
 import ast
 import atexit
@@ -110,8 +111,8 @@ def _dll_size_mb() -> int:
             p = Path(getattr(_ffi, "_dll_path"))
             if p.exists():
                 return p.stat().st_size // 1024 // 1024
-        except OSError:
-            pass
+        except OSError as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
     if VITALIS_ROOT:
         lib_name = _platform_lib_name()
         for suffix in ("release", "debug"):
@@ -761,8 +762,8 @@ def _close_sl_worker() -> None:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait(timeout=1.0)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
 
 atexit.register(_close_sl_worker)
@@ -798,8 +799,8 @@ def _run_in_sl_worker(py_code: str, timeout: float) -> tuple[bool, dict[str, Any
                 timed_out.set()
                 try:
                     proc.kill()
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
             timer = threading.Timer(sub_timeout, _kill_proc)
             timer.daemon = True
@@ -827,8 +828,8 @@ def _run_in_sl_worker(py_code: str, timeout: float) -> tuple[bool, dict[str, Any
                 try:
                     if proc.stderr is not None and proc.poll() is not None:
                         err_txt = proc.stderr.read().strip()
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
                 _close_sl_worker()
                 if attempt == 0 and not err_txt:
                     continue
@@ -1033,8 +1034,8 @@ def _cli_run(source: str, timeout: float) -> CompilationResult:
     finally:
         try:
             os.unlink(f)
-        except OSError:
-            pass
+        except OSError as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
 
 def _cli_bench(source: str, runs: int, tpr: float) -> list[float]:
@@ -1050,8 +1051,8 @@ def _cli_bench(source: str, runs: int, tpr: float) -> list[float]:
     finally:
         try:
             os.unlink(f)
-        except OSError:
-            pass
+        except OSError as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
     return times
 
 
@@ -1095,8 +1096,8 @@ def type_check(source_code: str) -> CompilationResult:
     finally:
         try:
             os.unlink(f)
-        except OSError:
-            pass
+        except OSError as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
 
 def lex(source_code: str) -> CompilationResult:
@@ -1116,8 +1117,8 @@ def lex(source_code: str) -> CompilationResult:
     finally:
         try:
             os.unlink(f)
-        except OSError:
-            pass
+        except OSError as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
 
 def dump_ir(source_code: str) -> str:

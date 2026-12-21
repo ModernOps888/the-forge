@@ -1,4 +1,4 @@
-# Launch Instructions — The Forge
+# Launch Instructions - The Forge
 
 ## Quick Start
 

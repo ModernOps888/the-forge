@@ -647,9 +647,35 @@ def send(obj: dict):
 
 
 def handle_request(req: dict) -> dict | None:
+    if not isinstance(req, dict):
+        return {
+            "jsonrpc": "2.0", "id": None,
+            "error": {"code": -32600, "message": "Invalid Request: JSON object required"},
+        }
     method = req.get("method", "")
+    if not isinstance(method, str) or not method:
+        return {
+            "jsonrpc": "2.0", "id": req.get("id"),
+            "error": {"code": -32600, "message": "Invalid Request: method string required"},
+        }
+    has_id = "id" in req
     req_id = req.get("id")
-    params = req.get("params", {})
+    raw_params = req.get("params")
+    if raw_params is None:
+        params = {}
+    elif isinstance(raw_params, dict):
+        params = raw_params
+    else:
+        return {
+            "jsonrpc": "2.0", "id": req_id,
+            "error": {"code": -32602, "message": "Invalid params: JSON object expected"},
+        }
+
+    if not has_id or (req_id is None and method.startswith("notifications/")):
+        return None  # Per JSON-RPC 2.0, notifications never receive a response
+
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
 
     if method == "initialize":
         return {
@@ -657,7 +683,7 @@ def handle_request(req: dict) -> dict | None:
             "result": {
                 "protocolVersion": "2025-11-25",
                 "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "the-forge", "version": "2.6.1"},
+                "serverInfo": {"name": "the-forge", "version": "2.6.2"},
             },
         }
 
@@ -669,7 +695,16 @@ def handle_request(req: dict) -> dict | None:
 
     if method == "tools/call":
         tool_name = params.get("name", "")
-        tool_args = params.get("arguments", {})
+        raw_args = params.get("arguments")
+        if raw_args is None:
+            tool_args = {}
+        elif isinstance(raw_args, dict):
+            tool_args = raw_args
+        else:
+            return {
+                "jsonrpc": "2.0", "id": req_id,
+                "error": {"code": -32602, "message": "Invalid arguments: JSON object expected"},
+            }
         handler = HANDLERS.get(tool_name)
         if not handler:
             return {

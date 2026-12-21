@@ -13,6 +13,7 @@ Usage:
 """
 
 from __future__ import annotations
+import logging
 
 import argparse
 import json
@@ -27,8 +28,8 @@ if hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
 from forge import Arena, ArenaConfig, Challenge, compile_and_run, type_check, lex
 from forge.arena import mock_provider
@@ -213,8 +214,8 @@ def _read_source_or_inline(raw: str) -> str:
         p = Path(raw)
         if p.is_file():
             return p.read_text(encoding="utf-8")
-    except OSError:
-        pass
+    except OSError as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
     return raw
 
 

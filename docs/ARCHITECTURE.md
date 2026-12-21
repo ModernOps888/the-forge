@@ -1,6 +1,6 @@
 # The Forge: Enterprise Architecture Document
 
-**Version:** 2.6.1  
+**Version:** 2.6.2  
 **Date:** 2026-12-20  
 **Classification:** Architecture Reference  
 **Author:** Principal AI Systems Architect  
@@ -13,7 +13,7 @@ The Forge is a **zero-mandatory-dependency Python 3.12+ multi-LLM orchestration,
 
 **Key Differentiator:** Deterministic compilation, AST/policy governance, and multi-run statistical evaluation act as an impartial arbiter across competing LLMs without requiring third-party Python runtime dependencies.
 
-**Core Implemented Capabilities (v2.6.1):**
+**Core Implemented Capabilities (v2.6.2):**
 - **Compiler pipeline (3-tier):** Native Vitalis FFI (`vitalis.dll` on Windows, `libvitalis.so` on Linux, `libvitalis.dylib` on macOS; auto-detected from `VITALIS_ROOT`, `VITALIS_LIB_PATH`, `./vitalis`, or `../vitalis`), Vitalis Cargo CLI (`~400ms`), and built-in AST-sandboxed `python -I` worker fallback (`<2ms`, zero external dependencies).
 - **Statistical benchmark:** Welford online stats with Student's $t$ 95% CI, Welch's $t$-test, MAD outlier detection, real multi-run `benchmark_execution()` sampling for Arena champions, and KLS / Poincare spectral diagnostics (`kls_spectral_diagnostics`).
 - **Selection & evolution:** KLS Stochastic Localization Tilt Selection (`stochastic_localization_select`), Boltzmann, Bayesian UCB1, quantum annealing, Multi-Trajectory Dead-End Pruning, all-time best `Tournament.champion` tracking, and 8 operators (3 crossover + 5 mutation with Levy flight magnitudes).
@@ -95,7 +95,7 @@ graph TB
 
 | Roadmap Item | Current Status | Notes |
 |--------------|----------------|-------|
-| **SQLite Evolution Ledger** | Unimplemented (see `README.md` Roadmap) | Zero SQLite code exists in v2.6.1; all current persistence uses atomic JSON and filesystem artifacts |
+| **SQLite Evolution Ledger** | Unimplemented (see `README.md` Roadmap) | Zero SQLite code exists in v2.6.2; all current persistence uses atomic JSON and filesystem artifacts |
 | **Multi-User Collaboration Mode** | Unimplemented (see `README.md` Roadmap) | Current server targets single-operator loopback usage (`127.0.0.1`) |
 | **WebSocket Real-Time Dashboard Updates** | Unimplemented (see `README.md` Roadmap) | Dashboard currently uses standard HTTP polling / fetch against `forge_server.py` |
 
@@ -272,7 +272,7 @@ submission_id: abc12345
 
 ### Layer 7: Governance Layer: Safety & Control
 
-| Control | Actual Implementation (v2.6.1) |
+| Control | Actual Implementation (v2.6.2) |
 |---------|--------------------------------|
 | Capability & AST sandbox | `validate_safety()` + `_transpile_sl_to_python()` AST walk reject file/network/process/dlopen ops, `_`-prefixed dunder attributes, imports, lambdas, and non-whitelisted method calls |
 | Type safety | `type_check()` pre-flight before JIT/execution and inside `_vitalis_correctness()` |
@@ -416,7 +416,7 @@ sequenceDiagram
 ## 7. Security Model
 
 ```
-THREAT MODEL (v2.6.1)
+THREAT MODEL (v2.6.2)
 ═══════════════════════════════════════════════════════════
 
 Threat: LLM generates malicious .sl code (including Python sandbox escapes)
@@ -463,4 +463,4 @@ Native FFI mode provides an **80-100x speedup** over Cargo CLI mode while the bu
 
 ---
 
-*Document updated for The Forge v2.6.1 (ModernOps888/the-forge).*
+*Document updated for The Forge v2.6.2 (ModernOps888/the-forge).*

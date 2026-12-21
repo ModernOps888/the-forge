@@ -48,8 +48,8 @@ if hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -137,8 +137,8 @@ def _is_safe_public_url(raw_url: str) -> bool:
     try:
         ip = ipaddress.ip_address(host)
         return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified)
-    except ValueError:
-        pass
+    except ValueError as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
     try:
         infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
     except Exception:
@@ -185,8 +185,8 @@ def _load_or_create_api_key() -> str:
         if os.name != "nt":
             try:
                 os.chmod(key_file, 0o600)
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
         existing = key_file.read_text(encoding="utf-8").strip()
         if existing:
             return existing
@@ -198,8 +198,8 @@ def _load_or_create_api_key() -> str:
                 fh.write(generated)
         else:
             key_file.write_text(generated, encoding="utf-8")
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
     return generated
 
 
@@ -233,6 +233,15 @@ PROVENANCE.record("system_start", "forge_server", "system", {
 
 
 # ── Request Handler ───────────────────────────────────────────────────────────
+
+class _HttpBodyError(Exception):
+    """Structured HTTP body validation error carrying an explicit status code."""
+
+    def __init__(self, message: str, status_code: int = 400):
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
 
 class ForgeHandler(SimpleHTTPRequestHandler):
     """Serve dashboard + API endpoints."""
@@ -524,6 +533,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             else:
                 self._json_response({"error": "Unknown endpoint"}, 404)
 
+        except _HttpBodyError as e:
+            self._json_response({"error": e.message}, e.status_code)
         except Exception as e:
             traceback.print_exc()
             self._json_response({"error": str(e)}, 500)
@@ -806,6 +817,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                 response["status"] = f"Patch applied to {target_path.name} (no restart needed)"
                 self._json_response(response)
             
+        except _HttpBodyError as e:
+            self._json_response({"error": e.message}, e.status_code)
         except Exception as e:
             traceback.print_exc()
             self._json_response({"error": str(e)}, 500)
@@ -835,8 +848,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         try:
             result = json.loads(text)
             return [result] if isinstance(result, dict) else result
-        except json.JSONDecodeError:
-            pass
+        except json.JSONDecodeError as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
         
         # Attempt 2: fix trailing commas
         import re
@@ -844,8 +857,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         try:
             result = json.loads(fixed)
             return [result] if isinstance(result, dict) else result
-        except json.JSONDecodeError:
-            pass
+        except json.JSONDecodeError as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
         
         # Attempt 3: truncated output — find the last complete object
         # Look for the last complete }] or } pattern
@@ -863,8 +876,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             try:
                 result = json.loads(candidate)
                 return [result] if isinstance(result, dict) else result
-            except json.JSONDecodeError:
-                pass
+            except json.JSONDecodeError as _exc:
+                logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
         
         # Attempt 4: extract individual JSON objects via regex
         obj_pattern = re.compile(r'\{[^{}]*\}', re.DOTALL)
@@ -1170,7 +1183,10 @@ class ForgeHandler(SimpleHTTPRequestHandler):
 
     def _api_transcribe(self):
         """Dynamic JIT Voice-to-Text inference to safely share GPU with LLMs."""
-        length = int(self.headers.get("Content-Length", 0))
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except (TypeError, ValueError):
+            return self._json_response({"error": "Invalid Content-Length header"}, 400)
         if length <= 0:
             return self._json_response({"error": "empty body"}, 400)
         if length > 25_000_000:  # 25MB hard cap
@@ -1217,8 +1233,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         finally:
             try:
                 os.unlink(temp_path)
-            except OSError:
-                pass
+            except OSError as _exc:
+                logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
                 
         self._json_response({"text": text.strip()})
 
@@ -1264,8 +1280,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                     "gpu_temp_c": int(float(parts[3])),
                     "gpu_power_w": float(parts[4]) if parts[4] not in ("[N/A]", "N/A", "") else 0.0,
                 })
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
         self._json_response(sys_data)
 
     def _inject_url_context(self, message: str) -> str:
@@ -1874,6 +1890,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                 },
             })
 
+        except _HttpBodyError as e:
+            self._json_response({"error": e.message}, e.status_code)
         except Exception as e:
             traceback.print_exc()
             self._json_response({"error": str(e)}, 500)
@@ -1889,6 +1907,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         try:
             report = fitness_score(code, language)
             self._json_response(report.certificate)
+        except _HttpBodyError as e:
+            self._json_response({"error": e.message}, e.status_code)
         except Exception as e:
             traceback.print_exc()
             self._json_response({"error": str(e)}, 500)
@@ -2065,8 +2085,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             try:
                 report = fitness_score(winner["code"], lang)
                 fitness_certificate = report.certificate
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
         self._json_response({
             "spec": {
@@ -2172,6 +2192,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             get_tracer().add_step(trace.id, "observation", f"Successfully deployed to {deploy_result.output_path}")
             get_tracer().finish_trace(trace.id, "completed")
 
+        except _HttpBodyError as e:
+            self._json_response({"error": e.message}, e.status_code)
         except Exception as e:
             traceback.print_exc()
             self._json_response({"error": str(e)}, 500)
@@ -2189,17 +2211,29 @@ class ForgeHandler(SimpleHTTPRequestHandler):
     # ── Helpers ────────────────────────────────────────────────────────────
 
     def _read_body(self) -> dict:
-        """Read and parse JSON request body with validation."""
-        length = int(self.headers.get("Content-Length", 0))
+        """Read and parse JSON request body with strict length, type, and Content-Type validation."""
+        raw_len = self.headers.get("Content-Length", "0")
+        try:
+            length = int(raw_len)
+        except (TypeError, ValueError):
+            raise _HttpBodyError("Invalid Content-Length header", 400)
+        if length < 0:
+            raise _HttpBodyError("Negative Content-Length is not allowed", 400)
         if length == 0:
             return {}
         if length > 10_000_000:  # 10MB hard cap
-            raise ValueError("Request body too large (max 10MB)")
+            raise _HttpBodyError("Request body too large (max 10MB)", 413)
+        content_type = (self.headers.get("Content-Type") or "").lower()
+        if "application/json" not in content_type:
+            raise _HttpBodyError("Content-Type must include application/json", 415)
         raw = self.rfile.read(length)
         try:
-            return json.loads(raw.decode("utf-8"))
+            parsed = json.loads(raw.decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError) as e:
-            raise ValueError(f"Invalid JSON: {e}")
+            raise _HttpBodyError(f"Invalid JSON: {e}", 400)
+        if not isinstance(parsed, dict):
+            raise _HttpBodyError("JSON object body required", 400)
+        return parsed
 
     def _json_response(self, data: dict, status: int = 200):
         """Send a JSON response with security headers."""

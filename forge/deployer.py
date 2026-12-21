@@ -19,6 +19,7 @@ All outputs are saved alongside the artifact in the run directory.
 """
 
 from __future__ import annotations
+import logging
 
 import json
 import os
@@ -302,8 +303,8 @@ def _deploy_cli(art: Artifact, run_id: str, out: Path) -> DeploymentResult:
     # Make executable (Unix only — no-op on Windows)
     try:
         tool_py.chmod(tool_py.stat().st_mode | stat.S_IEXEC)
-    except (OSError, AttributeError):
-        pass  # Windows: chmod is a no-op for execute bits
+    except (OSError, AttributeError) as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)  # Windows: chmod is a no-op for execute bits
 
     # pyproject.toml for pip install
     pyproject = out / "pyproject.toml"

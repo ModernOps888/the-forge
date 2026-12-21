@@ -14,6 +14,7 @@ Dimensions:
 """
 
 from __future__ import annotations
+import logging
 
 import ast
 import re
@@ -833,8 +834,8 @@ def _lean4_correctness(code: str) -> DimensionScore:
             if tmp_path is not None:
                 try:
                     tmp_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+                except OSError as _exc:
+                    logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
     # Cap heuristic confidence strictly when lean kernel was not executed
     heuristic_cap = 0.80

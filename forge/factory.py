@@ -21,6 +21,7 @@ Builds production-grade code artifacts in ANY language from natural language:
 """
 
 from __future__ import annotations
+import logging
 
 import json
 import os
@@ -384,14 +385,14 @@ def build(
             p.name: p.read_text(encoding="utf-8", errors="replace")
             for p in dep_res.output_path.iterdir() if p.is_file()
         }
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
     try:
         from .marketplace import get_marketplace
         get_marketplace().publish_artifact(winner, run_id=run_id)
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
     # Provenance
     provenance.record("factory_complete", run_id, "factory", {

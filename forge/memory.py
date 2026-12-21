@@ -15,6 +15,7 @@ Vitalis hotpaths used:
   hotpath_mean               → stats aggregation
 """
 from __future__ import annotations
+import logging
 
 import hashlib
 import json
@@ -334,16 +335,16 @@ class MemoryEngine:
             if SKILLS_PATH.exists():
                 try:
                     self._skills = [Skill(**s) for s in json.loads(SKILLS_PATH.read_text("utf-8"))]
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
             if not self._skills:
                 self._skills = _default_skills()
                 self._save_skills()
             if INSTRUCT_PATH.exists():
                 try:
                     self._instructions = [Instruction(**i) for i in json.loads(INSTRUCT_PATH.read_text("utf-8"))]
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
             if not self._instructions:
                 self._instructions = _default_instructions()
                 self._save_instructions()
@@ -364,16 +365,16 @@ class MemoryEngine:
             tmp = SKILLS_PATH.with_suffix(".tmp")
             tmp.write_text(json.dumps([asdict(s) for s in self._skills], indent=2), "utf-8")
             tmp.replace(SKILLS_PATH)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
     def _save_instructions(self):
         try:
             tmp = INSTRUCT_PATH.with_suffix(".tmp")
             tmp.write_text(json.dumps([asdict(i) for i in self._instructions], indent=2), "utf-8")
             tmp.replace(INSTRUCT_PATH)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
     def _is_dup(self, candidate: MemoryEntry, pool: list[MemoryEntry]) -> bool:
         if not candidate.embedding:

@@ -16,6 +16,7 @@ The full tournament loop — everything wired together:
 """
 
 from __future__ import annotations
+import logging
 
 import re
 from dataclasses import dataclass, field
@@ -270,8 +271,8 @@ class Arena:
                     if steered:
                         self.pruned_trajectories += len(gen.submissions) - len(steered)
                         return steered
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
         if not self.config.enable_trajectory_pruning:
             return gen.submissions
@@ -718,8 +719,8 @@ class Arena:
             else:
                 _c.evo_submit_variant(fn_name, champion.source_code)
             _c.evo_set_fitness(fn_name, champion.fitness.total / 100.0)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
     # ── Logging ────────────────────────────────────────────────────────────
 
@@ -777,8 +778,8 @@ class Arena:
                 ast_str = _c.parse_ast(champion.source_code)
                 if ast_str and not ast_str.startswith("(AST"):
                     print(f"\n  AST (champion): {ast_str[:120]}...")
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
             print(f"\n  Champion source:")
             for line in champion.source_code.split("\n"):

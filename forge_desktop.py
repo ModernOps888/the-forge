@@ -10,6 +10,7 @@ Features:
   ⌨️  Global hotkey (Ctrl+Shift+F) for quick chat
   🔗 Wired to all Forge API endpoints
 """
+import logging
 
 import json
 import os
@@ -53,8 +54,8 @@ def detect_running_ides() -> list[str]:
             for proc_name, ide_name in posix_ides.items():
                 if proc_name in out.lower():
                     found.append(ide_name)
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
     return found
 
 
@@ -94,14 +95,14 @@ def _get_forge_api_key() -> str:
             if k:
                 _CACHED_API_KEY = k
                 return _CACHED_API_KEY
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
     try:
         with urllib.request.urlopen(f"{FORGE_API}/api/auth-bootstrap", timeout=5) as resp:
             boot = json.loads(resp.read().decode("utf-8"))
             _CACHED_API_KEY = boot.get("key", "")
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
     return _CACHED_API_KEY
 
 
@@ -145,8 +146,8 @@ def analyze_file(file_path: str, model: str = "gemini") -> str:
         })
         if "response" in result:
             return result["response"]
-    except ValueError:
-        pass
+    except ValueError as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
     content = path.read_text(encoding="utf-8", errors="replace")
     
@@ -239,8 +240,8 @@ def unregister_context_menus():
             winreg.DeleteKeyEx(winreg.HKEY_CLASSES_ROOT, key_path + r"\command", winreg.KEY_WRITE, 0)
             winreg.DeleteKeyEx(winreg.HKEY_CLASSES_ROOT, key_path, winreg.KEY_WRITE, 0)
             print(f"  [Desktop] Unregistered: {key_path}")
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
 
 # ── System Tray ───────────────────────────────────────────────────────────────
@@ -394,8 +395,8 @@ def _quick_chat_dialog():
         api_models = forge_request("/api/models")
         if "models" in api_models:
             model_names = [m["name"] for m in api_models["models"]]
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
     for idx, m in enumerate(model_names):
         r_row = idx // 6
@@ -584,8 +585,8 @@ def handle_cli():
         try:
             import subprocess
             subprocess.run(["clip"], input=result.encode("utf-8"), check=True)
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
         notify("Forge Analysis Complete", result[:250])
         return True
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Entry point alias for The Forge v2.6.1 test suite (`python tests/test_forge.py` or `pytest`)."""
+"""Entry point alias for The Forge v2.6.2 test suite (`python tests/test_forge.py` or `pytest`)."""
 
 import unittest
 

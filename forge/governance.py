@@ -11,6 +11,7 @@ Enterprise-grade governance layer providing:
 """
 
 from __future__ import annotations
+import logging
 
 import ast
 import hashlib
@@ -75,8 +76,8 @@ class ProvenanceChain:
             if self._persist_path is not None:
                 try:
                     self.save_to_disk(self._persist_path)
-                except Exception:
-                    pass
+                except Exception as _exc:
+                    logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
             return entry
 
     def verify_integrity(self) -> tuple[bool, int]:

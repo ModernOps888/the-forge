@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-The Forge v2.6.1 — Comprehensive End-to-End Verification Suite
+The Forge v2.6.2 - Comprehensive End-to-End Verification Suite
 ==============================================================
 Tests all 16 core modules in `forge/`, CLI subcommands (`forge_cli.py`),
 live HTTP server (`forge_server.py`) + security gates, and MCP server
@@ -110,7 +110,7 @@ class TestForgeCoreSuite(unittest.TestCase):
 
     def test_01_sdk_exports_and_version(self):
         import forge
-        self.assertEqual(forge.__version__, "2.6.1")
+        self.assertEqual(forge.__version__, "2.6.2")
         required_exports = [
             "Arena", "ArenaConfig", "Challenge", "Submission", "FitnessScore",
             "CompilationGate", "Provider", "CompilationResult", "Tournament",
@@ -638,6 +638,27 @@ class TestForgeCoreSuite(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as exp_ctx:
                     opener.open(bad_export_req, timeout=5)
                 self.assertEqual(exp_ctx.exception.code, 400)
+
+                # 7. Security Gate: JSON Content-Type CSRF check (415) and non-object JSON rejection (400)
+                text_plain_req = urllib.request.Request(
+                    f"{base_url}/api/score",
+                    data=b'{"code":"x=1","language":"python"}',
+                    headers={"X-Forge-Key": api_key, "Content-Type": "text/plain"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as csrf_ctx:
+                    opener.open(text_plain_req, timeout=5)
+                self.assertEqual(csrf_ctx.exception.code, 415)
+
+                array_json_req = urllib.request.Request(
+                    f"{base_url}/api/score",
+                    data=b'["not_an_object"]',
+                    headers=headers,
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as arr_ctx:
+                    opener.open(array_json_req, timeout=5)
+                self.assertEqual(arr_ctx.exception.code, 400)
             finally:
                 httpd.shutdown()
                 httpd.server_close()
@@ -647,7 +668,14 @@ class TestForgeCoreSuite(unittest.TestCase):
 
         # Initialize
         init_resp = forge_mcp.handle_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-        self.assertEqual(init_resp["result"]["serverInfo"]["version"], "2.6.1")
+        self.assertEqual(init_resp["result"]["serverInfo"]["version"], "2.6.2")
+
+        # Notifications without id must return None; ping and non-object requests handled per JSON-RPC 2.0
+        self.assertIsNone(forge_mcp.handle_request({"jsonrpc": "2.0", "method": "notifications/roots/list_changed"}))
+        ping_resp = forge_mcp.handle_request({"jsonrpc": "2.0", "id": 99, "method": "ping"})
+        self.assertEqual(ping_resp["result"], {})
+        bad_req = forge_mcp.handle_request(["not_a_dict"])
+        self.assertEqual(bad_req["error"]["code"], -32600)
 
         # Tools list
         list_resp = forge_mcp.handle_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
@@ -974,10 +1002,7 @@ class TestForgeCoreSuite(unittest.TestCase):
             self.assertEqual(detected_nested, nested_vitalis.resolve())
 
         # Also verify vitalis_ffi._find_dll cross-platform resolution directly without loading foreign binaries
-        vitalis_ffi_src = (ROOT / "forge" / "vitalis_ffi.py").read_text(encoding="utf-8")
-        ffi_ns = {"__file__": str(ROOT / "forge" / "vitalis_ffi.py")}
-        prefix = vitalis_ffi_src.split("_dll_path = _find_dll()")[0]
-        exec(compile(prefix, str(ROOT / "forge" / "vitalis_ffi.py"), "exec"), ffi_ns)
+        import importlib.util
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)
             fake_repo = workspace / "the-forge"
@@ -990,17 +1015,23 @@ class TestForgeCoreSuite(unittest.TestCase):
             fake_dylib.write_bytes(b"macho")
             fake_dll = sibling_v / "vitalis.dll"
             fake_dll.write_bytes(b"pe")
+            spec = importlib.util.spec_from_file_location("_test_vitalis_ffi", ROOT / "forge" / "vitalis_ffi.py")
+            ffi_mod = importlib.util.module_from_spec(spec)
+            with mock.patch("ctypes.CDLL", return_value=mock.MagicMock()), \
+                 mock.patch("ctypes.string_at", return_value=b"mock"), \
+                 mock.patch.dict(os.environ, {"VITALIS_LIB_PATH": str(fake_dll), "SLANG_LIB_PATH": ""}):
+                spec.loader.exec_module(ffi_mod)
             with mock.patch.dict(os.environ, {"VITALIS_LIB_PATH": "", "SLANG_LIB_PATH": ""}):
                 self.assertEqual(
-                    Path(ffi_ns["_find_dll"](platform="linux", env_root="", base_dir=str(fake_repo))).resolve(),
+                    Path(ffi_mod._find_dll(platform="linux", env_root="", base_dir=str(fake_repo))).resolve(),
                     fake_so.resolve(),
                 )
                 self.assertEqual(
-                    Path(ffi_ns["_find_dll"](platform="darwin", env_root="", base_dir=str(fake_repo))).resolve(),
+                    Path(ffi_mod._find_dll(platform="darwin", env_root="", base_dir=str(fake_repo))).resolve(),
                     fake_dylib.resolve(),
                 )
                 self.assertEqual(
-                    Path(ffi_ns["_find_dll"](platform="win32", env_root="", base_dir=str(fake_repo))).resolve(),
+                    Path(ffi_mod._find_dll(platform="win32", env_root="", base_dir=str(fake_repo))).resolve(),
                     fake_dll.resolve(),
                 )
 
@@ -1066,8 +1097,10 @@ class TestForgeCoreSuite(unittest.TestCase):
         self.assertTrue(pyproject_path.is_file())
         pp = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
         self.assertEqual(pp["project"]["name"], "the-forge")
+        self.assertEqual(pp["project"]["version"], "2.6.2")
         self.assertEqual(pp["project"]["dependencies"], [])
-        self.assertIn("pytest>=8.3", pp["project"]["optional-dependencies"]["dev"])
+        self.assertIn("pytest>=9.0.3,<10.0.0", pp["project"]["optional-dependencies"]["dev"])
+        self.assertIn("pillow>=13.0.0,<14.0.0", pp["project"]["optional-dependencies"]["desktop"])
 
 
 if __name__ == "__main__":

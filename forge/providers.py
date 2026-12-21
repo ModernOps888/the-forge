@@ -21,6 +21,7 @@ Modes:
 """
 
 from __future__ import annotations
+import logging
 
 import ctypes
 import json
@@ -57,8 +58,8 @@ def _load_dotenv() -> None:
                 val = val.split(" #", 1)[0].strip()
             if key and key not in os.environ and val:
                 os.environ[key] = val
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
 
 _load_dotenv()
@@ -226,8 +227,8 @@ def _detect_windows_ram_gb() -> float:
         stat.dwLength = ctypes.sizeof(stat)
         if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
             return round(stat.ullTotalPhys / (1024 ** 3), 1)
-    except Exception:
-        pass
+    except Exception as _exc:
+        logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
     return 0.0
 
 
@@ -267,8 +268,8 @@ def detect_compute_hardware() -> dict:
                         "driver": parts[3],
                         "vendor": "nvidia",
                     })
-        except Exception:
-            pass
+        except Exception as _exc:
+            logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
         # Detect AMD GPUs (ROCm)
         if not gpus:
@@ -279,8 +280,8 @@ def detect_compute_hardware() -> dict:
                 )
                 if "GPU" in out:
                     gpus.append({"index": 0, "name": "AMD ROCm GPU", "vendor": "amd"})
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
         # Detect Apple Silicon (macOS unified memory)
         if not gpus and sys.platform == "darwin":
@@ -296,8 +297,8 @@ def detect_compute_hardware() -> dict:
                         "vram_total_mb": int(ram_gb * 1024),
                         "vendor": "apple",
                     })
-            except Exception:
-                pass
+            except Exception as _exc:
+                logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
 
         _STATIC_HW_CACHE = {
             "gpus": gpus,

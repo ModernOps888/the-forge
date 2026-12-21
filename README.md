@@ -4,8 +4,8 @@
 
 ### Multi-Agent Code Evolution Platform
 
-[![Version](https://img.shields.io/badge/Release-v2.6.1-f97316?style=for-the-badge)](https://github.com/ModernOps888/the-forge/releases/tag/v2.6.1)
-[![Tests](https://img.shields.io/badge/Tests-13%2F13_passed-22c55e?style=for-the-badge)](tests/test_forge_comprehensive.py)
+[![Version](https://img.shields.io/badge/Release-v2.6.2-f97316?style=for-the-badge)](https://github.com/ModernOps888/the-forge/releases/tag/v2.6.2)
+[![Tests](https://img.shields.io/badge/Tests-15%2F15_passed-22c55e?style=for-the-badge)](tests/test_forge_comprehensive.py)
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![Vitalis](https://img.shields.io/badge/Powered_by-Vitalis_JIT-b7410e?style=for-the-badge&logo=rust&logoColor=white)](https://github.com/ModernOps888/vitalis)
 [![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](LICENSE)
@@ -613,7 +613,7 @@ The Forge doesn't use vibes. Every comparison uses proper statistics:
 ```
 the-forge/
 ├── forge/
-│   ├── __init__.py           # Package exports (v2.6.1)
+│   ├── __init__.py           # Package exports (v2.6.2)
 │   ├── models.py             # Data models (Challenge, Submission, FitnessScore, etc.)
 │   ├── compiler.py           # Vitalis JIT + CLI + isolated subprocess .sl fallback (7 gates)
 │   ├── benchmark.py          # Welford stats, Student's t 95% CI, Welch's t-test, MAD outliers
@@ -730,6 +730,7 @@ the-forge/
 - [x] Deterministic tournament replay & A/B testing (`create_replay_config`, `run_replay`, `run_ab_test`)
 - [x] **KLS Stochastic Localization Tilt Selection, Poincaré Spectral Diagnostics & Lean 4 Proof Factory (`v2.5.0`)**
 - [x] **Dashboard DOM XSS Elimination, Security Gates, Subprocess `.sl` Isolation & Dec 2026 Models (`v2.6.1`)**
+- [x] **AST Sandbox & PolicyEngine Deploy Enforcement, Cross-Platform FFI, HTTP/MCP Body Hardening & OSV Dependency Floor Remediation (`v2.6.2`)**
 - [ ] SQLite evolution ledger
 - [ ] Multi-user collaboration mode
 - [ ] WebSocket real-time dashboard updates
@@ -740,13 +741,22 @@ the-forge/
 
 MIT License: see [LICENSE](LICENSE) for details.
 
-## 🔧 Recent Changes (v2.6.1: Security Hardening, Subprocess Isolation & Dec 2026 Models)
+## 🔧 Recent Changes (v2.6.2: AST Sandbox & PolicyEngine Hardening, HTTP/MCP Guards & Cross-Platform FFI)
+
+- **`.sl` AST Sandbox & `PolicyEngine` Deploy Enforcement (`forge/compiler.py`, `forge/deployer.py`, `forge/governance.py`)**: Strengthened pure-Python `.sl` AST node allowlisting, dunder/reflection attribute blocking, and step-budget limits, and enforced `PolicyEngine` static gates directly inside `deployer.deploy()` before writing runnable artifacts.
+- **HTTP POST Body, JSON-RPC 2.0 & Optional Dependency CVE Hardening (`forge_server.py`, `forge_mcp.py`, `pyproject.toml`, `requirements.txt`, `SECURITY.md`)**: Rejected negative or malformed `Content-Length` (`400`), oversized bodies (`413`), non-JSON `Content-Type` headers (`415`), and non-object JSON bodies (`400`); hardened `forge_mcp.py` JSON-RPC 2.0 notification/ping/object validation; raised optional dependency minimum versions to OSV-clean floors (`pillow>=13.0.0`, `pytest>=9.0.3`, `torch>=2.14.0`, `faster-whisper>=1.2.1`); enabled GitHub Private Vulnerability Reporting and added [SECURITY.md](SECURITY.md).
+- **Cross-Platform Vitalis FFI Discovery, Fitness/Benchmark Rigor & Isolated Tests (`forge/vitalis_ffi.py`, `forge/fitness_engine.py`, `forge/arena.py`, `tests/`)**: Auto-detected `vitalis.dll`, `libvitalis.so`, and `libvitalis.dylib` across `VITALIS_ROOT` and sibling `./vitalis` or `../vitalis` directories, synced [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and isolated `pytest` provenance/tools state into temporary directories (`15/15` suites passing).
+
+<details>
+<summary>Previous (v2.6.1: Security Hardening, Subprocess Isolation &amp; Dec 2026 Models)</summary>
 
 - **Dashboard XSS Elimination (`dashboard/index.html`)**: Replaced all 30+ `innerHTML`/`outerHTML` sinks and inline `onclick` path interpolations with safe DOM node builders (`textContent`, `createElement`) and `data-*` delegated click handlers; updated `window.fetch` wrapper to preserve `Headers` instances.
-- **HTTP Security Headers, CORS & Auth-Bootstrap Hardening (`forge_server.py`)**: Emitted `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer` on all HTML and API responses; locked `GET /api/auth-bootstrap` to `Sec-Fetch-Site: same-origin` / exact server origin; tightened CORS to exact server origin; fixed `log_request_custom` to log actual HTTP status codes; set `0o600` permissions on `.forge_key` on POSIX.
-- **Opt-In Gates & Path Containment**: Gated `POST /api/self-improve` behind `FORGE_ALLOW_SELF_IMPROVE=true` (default `false`) with `PolicyEngine.check_patch` validation; gated `_inject_url_context` behind `FORGE_ENABLE_URL_FETCH=true` with SSRF private/loopback/credential blocking and bounded reads; sanitized `payload_type`/`source_model`/`model` (`^[a-zA-Z0-9._-]+$`) and enforced resolved path containment in `_api_export` and `_api_cowork`.
-- **PowerShell Policy Gate & Subprocess `.sl` Sandbox (`forge/governance.py`, `forge/compiler.py`)**: Added dedicated PowerShell/shell denylist validation so commands in `_api_cowork` never fail-open on Python AST `SyntaxError`, and moved `.sl` fallback execution out of host-process `exec()` into an isolated bounded `python -I` subprocess with timeout.
-- **December 2026 Frontier Models & Cross-Platform Cleanup**: Updated `forge/providers.py`, `forge/budget.py`, `forge_mcp.py`, `dashboard/index.html`, and README to December 2026 active models (`gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`, `claude-fable-5-2`, `claude-mythos-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-3.8-flash`, `grok-4.7`, `deepseek-v4-pro`, `llama-4`), scrubbed legacy local path references, and guarded Windows-only OS calls cleanly.
+- **HTTP Security Headers, CORS &amp; Auth-Bootstrap Hardening (`forge_server.py`)**: Emitted `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer` on all HTML and API responses; locked `GET /api/auth-bootstrap` to `Sec-Fetch-Site: same-origin` / exact server origin; tightened CORS to exact server origin; fixed `log_request_custom` to log actual HTTP status codes; set `0o600` permissions on `.forge_key` on POSIX.
+- **Opt-In Gates &amp; Path Containment**: Gated `POST /api/self-improve` behind `FORGE_ALLOW_SELF_IMPROVE=true` (default `false`) with `PolicyEngine.check_patch` validation; gated `_inject_url_context` behind `FORGE_ENABLE_URL_FETCH=true` with SSRF private/loopback/credential blocking and bounded reads; sanitized `payload_type`/`source_model`/`model` (`^[a-zA-Z0-9._-]+$`) and enforced resolved path containment in `_api_export` and `_api_cowork`.
+- **PowerShell Policy Gate &amp; Subprocess `.sl` Sandbox (`forge/governance.py`, `forge/compiler.py`)**: Added dedicated PowerShell/shell denylist validation so commands in `_api_cowork` never fail-open on Python AST `SyntaxError`, and moved `.sl` fallback execution out of host-process `exec()` into an isolated bounded `python -I` subprocess with timeout.
+- **December 2026 Frontier Models &amp; Cross-Platform Cleanup**: Updated `forge/providers.py`, `forge/budget.py`, `forge_mcp.py`, `dashboard/index.html`, and README to December 2026 active models (`gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`, `claude-fable-5-2`, `claude-mythos-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-3.8-flash`, `grok-4.7`, `deepseek-v4-pro`, `llama-4`), scrubbed legacy local path references, and guarded Windows-only OS calls cleanly.
+
+</details>
 
 <details>
 <summary>Previous (v2.5.0: KLS Stochastic Localization, Multi-Trajectory Pruning & Lean 4 Proof Factory)</summary>
