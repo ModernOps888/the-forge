@@ -6,6 +6,7 @@ __pycache__/
 !.env.example
 .forge_key
 .forge_provenance.json
+.forge_provenance.archive.json
 .forge_provenance.tmp
 tools/*.sl
 tools/*.json

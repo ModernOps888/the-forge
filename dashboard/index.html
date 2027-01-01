@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>The Forge — Agentic Code Evolution Platform</title>
+<title>The Forge - Agentic Code Evolution Platform</title>
 <meta name="description" content="The Forge: next-gen multi-agent orchestration, code evolution, A2A protocols, and real-time observability powered by Vitalis JIT + Ollama + OpenRouter">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -427,7 +427,7 @@ header{position:relative;z-index:10;display:flex;align-items:center;justify-cont
           <div class="msg ai" style="align-self:flex-start">
             <div class="msg-avatar">🔥</div>
             <div>
-              <div class="msg-body">Welcome to <strong>The Forge v2</strong> — the next-gen agentic code evolution platform.<br><br>🧠 <strong>Orchestrate</strong> — Claude designs challenges, local Qwen SLMs solve them<br>🔬 <strong>Research</strong> — Multi-agent consensus across 4+ LLMs<br>🏭 <strong>Build</strong> — Agent Factory: competitive code generation<br>⚙️ <strong>Compile</strong> — Vitalis JIT with 7-gate pipeline<br><br>Select a model on the right and start chatting.</div>
+              <div class="msg-body">Welcome to <strong>The Forge v2</strong> - the next-gen agentic code evolution platform.<br><br>🧠 <strong>Orchestrate</strong> - Claude designs challenges, local Qwen SLMs solve them<br>🔬 <strong>Research</strong> - Multi-agent consensus across 4+ LLMs<br>🏭 <strong>Build</strong> - Agent Factory: competitive code generation<br>⚙️ <strong>Compile</strong> - Vitalis JIT with 7-gate pipeline<br><br>Select a model on the right and start chatting.</div>
             </div>
           </div>
         </div>
@@ -532,7 +532,7 @@ header{position:relative;z-index:10;display:flex;align-items:center;justify-cont
         <div class="empty-state">
           <div class="empty-icon">🧠</div>
           <div class="empty-title">Ready to Orchestrate</div>
-          <div class="empty-sub">Describe any real-world coding task. Claude will architect the solution, then your chosen LLMs will compete to generate production-quality code — Python, TypeScript, Rust, Go, whatever fits best. The winning code is saved to <code style="color:var(--or);font-size:11px">output/orchestrate/</code></div>
+          <div class="empty-sub">Describe any real-world coding task. Claude will architect the solution, then your chosen LLMs will compete to generate production-quality code - Python, TypeScript, Rust, Go, whatever fits best. The winning code is saved to <code style="color:var(--or);font-size:11px">output/orchestrate/</code></div>
         </div>
       </div>
     </div>
@@ -542,7 +542,7 @@ header{position:relative;z-index:10;display:flex;align-items:center;justify-cont
   <div class="panel" id="panel-research">
     <div class="research-layout">
       <div class="research-top">
-        <textarea class="research-input" id="researchInput" placeholder="Enter your research query — it will be sent to all selected models..." rows="2"></textarea>
+        <textarea class="research-input" id="researchInput" placeholder="Enter your research query - it will be sent to all selected models..." rows="2"></textarea>
         <div style="display:flex;flex-direction:column;gap:6px">
           <div class="model-toggles" id="researchToggles"></div>
           <div style="display:flex;gap:6px">
@@ -659,7 +659,7 @@ fn main() -> i64 {
             <div class="status-item"><div class="status-item-top"><span class="status-item-name">Working</span></div><div class="status-item-val" id="dashMemWorking" style="color:var(--cy)">0</div></div>
             <div class="status-item"><div class="status-item-top"><span class="status-item-name">Episodic</span></div><div class="status-item-val" id="dashMemEpisodic" style="color:var(--vi)">0</div></div>
             <div class="status-item"><div class="status-item-top"><span class="status-item-name">Skills</span></div><div class="status-item-val" id="dashMemSkills" style="color:var(--or)">0</div></div>
-            <div class="status-item"><div class="status-item-top"><span class="status-item-name">Importance</span></div><div class="status-item-val" id="dashMemImp" style="color:var(--gn)">—</div></div>
+            <div class="status-item"><div class="status-item-top"><span class="status-item-name">Importance</span></div><div class="status-item-val" id="dashMemImp" style="color:var(--gn)">--</div></div>
           </div>
         </div>
       </div>
@@ -850,7 +850,7 @@ let sessionId = 'sess_' + Date.now();
 const COLORS = {'claude-fable':'#fbbf24','claude-mythos':'#ec4899','claude-opus':'#f59e0b',claude:'#f97316','claude-haiku':'#fb923c',gpt:'#06b6d4','gpt-astra':'#22d3ee','gpt-sol':'#0284c7','gpt-mini':'#0ea5e9','gpt-nano':'#38bdf8',gemini:'#8b5cf6','gemini-neon':'#7c3aed','gemini-h2':'#c084fc','gemini-lite':'#a78bfa',grok:'#e11d48',deepseek:'#22c55e','llama-4':'#6366f1','qwen-local':'#fb923c','llama-local':'#fb923c',codellama:'#fb923c','mistral-local':'#fb923c','phi-local':'#fb923c'};
 
 // ══════════════════════════════════════════════════════════════
-// AUTH — every /api/* route (besides /api/auth-bootstrap itself)
+// AUTH - every /api/* route (besides /api/auth-bootstrap itself)
 // now requires an X-Forge-Key header. The dashboard is only ever
 // served from the same loopback-bound server, so it fetches its
 // own key once on load rather than shipping it as a static secret
@@ -1240,7 +1240,7 @@ function formatResponse(text) {
 // ANTIGRAVITY BRIDGE
 // ══════════════════════════════════════════════════════════════
 
-// Delegated handler — reads data-* from buttons (avoids onclick quote/XSS hazards)
+// Delegated handler - reads data-* from buttons (avoids onclick quote/XSS hazards)
 document.addEventListener('click', function(e) {
   const exportBtn = e.target.closest('.ag-export-btn');
   if (exportBtn && !exportBtn.classList.contains('sent')) {
@@ -1907,7 +1907,7 @@ async function doBuild() {
       ]);
     });
     fragment.appendChild(el('div', { className: 'build-lb' }, [
-      el('div', { style: 'font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:var(--tx3);margin-bottom:10px', textContent: `🏆 Leaderboard — ${data.artifact_type}` }),
+      el('div', { style: 'font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:var(--tx3);margin-bottom:10px', textContent: `🏆 Leaderboard - ${data.artifact_type}` }),
       ...lbRows,
       el('div', {
         style: 'font-size:9px;color:var(--tx3);margin-top:8px;padding-top:8px;border-top:1px solid var(--border)',
@@ -2101,7 +2101,7 @@ async function refreshDashboard() {
       const mW = document.getElementById('dashMemWorking'); if(mW) mW.textContent = mem.working || 0;
       const mE = document.getElementById('dashMemEpisodic'); if(mE) mE.textContent = mem.episodic || 0;
       const mS = document.getElementById('dashMemSkills'); if(mS) mS.textContent = mem.skills || 0;
-      const mI = document.getElementById('dashMemImp'); if(mI) mI.textContent = mem.mean_importance !== undefined ? mem.mean_importance.toFixed(3) : '—';
+      const mI = document.getElementById('dashMemImp'); if(mI) mI.textContent = mem.mean_importance !== undefined ? mem.mean_importance.toFixed(3) : '--';
     } catch(me) {}
 
     // ── Ollama status ──

@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """
-The Forge — Live API Server
+The Forge - Live API Server
 
 HTTP API that powers the interactive dashboard.
 All requests flow through budget tracking, governance, and provenance.
 
 Endpoints:
-  POST /api/chat           — Send message to any model
-  POST /api/research       — Fan query to selected models  
-  POST /api/consensus      — All models + synthesis
-  POST /api/compile        — Compile .sl code via Vitalis
-  GET  /api/budget         — Cost & token report
-  GET  /api/models         — Available models + pricing
-  GET  /api/provenance     — Governance audit trail
-  GET  /api/health         — System health check
+  POST /api/chat           - Send message to any model
+  POST /api/research       - Fan query to selected models  
+  POST /api/consensus      - All models + synthesis
+  POST /api/compile        - Compile .sl code via Vitalis
+  GET  /api/budget         - Cost & token report
+  GET  /api/models         - Available models + pricing
+  GET  /api/provenance     - Governance audit trail
+  GET  /api/health         - System health check
 """
 
 from __future__ import annotations
@@ -483,6 +483,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             else:
                 self._json_response({"error": "Unknown endpoint"}, 404)
 
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError) as _exc:
+            log.debug("Client socket disconnected: %s", _exc)
         except Exception as e:
             self._json_response({"error": str(e)}, 500)
 
@@ -533,6 +535,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             else:
                 self._json_response({"error": "Unknown endpoint"}, 404)
 
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError) as _exc:
+            log.debug("Client socket disconnected: %s", _exc)
         except _HttpBodyError as e:
             self._json_response({"error": e.message}, e.status_code)
         except Exception as e:
@@ -542,7 +546,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
     def _trigger_reload(self):
         """Threaded hot-swap to drop the active TCP socket and start a new server process.
 
-        Windows fix: os.execv() doesn't work properly on Windows — it replaces
+        Windows fix: os.execv() doesn't work properly on Windows - it replaces
         the process image but can leave the TCP port bound, causing EADDRINUSE
         on restart. We use subprocess.Popen + sys.exit() instead which ensures
         clean port handover.
@@ -572,7 +576,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             [{"start_line": 10, "end_line": 15, "replacement": "new code here"}]
           
           Line numbers are integers (never break JSON), and the replacement
-          content is the only string field — much safer than find/replace
+          content is the only string field - much safer than find/replace
           where both fields contain complex code.
           
           Fallback: if the model returns find/replace format, we handle that too.
@@ -623,9 +627,9 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         system = (
             "You are the Forge Self-Improvement Engine. You receive a LINE-NUMBERED source file excerpt.\n"
             "Return a JSON array of patches. Each patch uses ONE of these formats:\n\n"
-            "FORMAT A (preferred — line-range):\n"
+            "FORMAT A (preferred - line-range):\n"
             '  {"start_line": 10, "end_line": 12, "replacement": "new line 10\\nnew line 11\\nnew line 12"}\n\n'
-            "FORMAT B (simple find/replace — use SHORT unique strings only):\n"
+            "FORMAT B (simple find/replace - use SHORT unique strings only):\n"
             '  {"find": "short unique text", "replace": "replacement text"}\n\n'
             "CRITICAL RULES:\n"
             "- Keep find strings SHORT (1-3 lines max) to avoid JSON escaping issues\n"
@@ -720,11 +724,11 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                     m_score = mutant_report.total
 
                     TOLERANCE   = 0.5   # ignore sub-0.5 point fluctuations
-                    FLOOR_SCORE = 30.0  # absolute minimum quality — catch lobotomised patches
+                    FLOOR_SCORE = 30.0  # absolute minimum quality - catch lobotomised patches
 
                     delta = m_score - b_score
 
-                    # Rule 1 — no regression beyond tolerance
+                    # Rule 1 - no regression beyond tolerance
                     if delta < -TOLERANCE:
                         # Build per-dimension breakdown for transparency
                         dims = {}
@@ -737,7 +741,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                                 diff = round(mv_score - bv_score, 2)
                                 if diff < 0:
                                     dims[dim] = diff
-                        print(f"  [Gate] BLOCKED — regression {b_score:.1f} -> {m_score:.1f} ({delta:+.1f})")
+                        print(f"  [Gate] BLOCKED - regression {b_score:.1f} -> {m_score:.1f} ({delta:+.1f})")
                         return self._json_response({
                             "error": (
                                 f"DOWNGRADE BLOCKED: patch degrades quality by {abs(delta):.1f} pts "
@@ -750,9 +754,9 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                             "dropped_dimensions": dims,
                         }, 400)
 
-                    # Rule 2 — absolute quality floor
+                    # Rule 2 - absolute quality floor
                     if m_score < FLOOR_SCORE:
-                        print(f"  [Gate] BLOCKED — below quality floor ({m_score:.1f} < {FLOOR_SCORE})")
+                        print(f"  [Gate] BLOCKED - below quality floor ({m_score:.1f} < {FLOOR_SCORE})")
                         return self._json_response({
                             "error": (
                                 f"QUALITY FLOOR BLOCKED: mutant score {m_score:.1f} is below "
@@ -764,12 +768,12 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                         }, 400)
 
                     grade = mutant_report.grade if hasattr(mutant_report, "grade") else "?"
-                    print(f"  [Gate] PASSED — {b_score:.1f} -> {m_score:.1f} ({delta:+.1f} pts, grade {grade})")
+                    print(f"  [Gate] PASSED - {b_score:.1f} -> {m_score:.1f} ({delta:+.1f} pts, grade {grade})")
 
                 except Exception as e:
                     # Fail CLOSED: if the quality gate can't evaluate the patch, refuse it
                     # rather than let an unscoreable (possibly malicious) patch through.
-                    print(f"  [Gate] BLOCKED — sandbox evaluation failed: {e}")
+                    print(f"  [Gate] BLOCKED - sandbox evaluation failed: {e}")
                     return self._json_response({
                         "error": f"Rejected: fitness gate could not evaluate patch ({e})",
                     }, 400)
@@ -817,6 +821,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                 response["status"] = f"Patch applied to {target_path.name} (no restart needed)"
                 self._json_response(response)
             
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError) as _exc:
+            log.debug("Client socket disconnected: %s", _exc)
         except _HttpBodyError as e:
             self._json_response({"error": e.message}, e.status_code)
         except Exception as e:
@@ -860,7 +866,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         except json.JSONDecodeError as _exc:
             logging.getLogger("forge").debug("Non-fatal exception handled: %s", _exc)
         
-        # Attempt 3: truncated output — find the last complete object
+        # Attempt 3: truncated output - find the last complete object
         # Look for the last complete }] or } pattern
         last_bracket = text.rfind("}")
         if last_bracket > 0:
@@ -895,7 +901,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
 
     def _api_quick_chat(self, body: dict):
         """Stateless single-shot chat for desktop integration.
-        No session history — just send a message, get a response.
+        No session history - just send a message, get a response.
         """
         model = body.get("model", "gemini")
         message = body.get("message", "")
@@ -937,7 +943,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             self._json_response({"error": str(e)}, 500)
 
     def _api_analyze_file(self, body: dict):
-        """Analyze a local file with AI — used by desktop context menu integration."""
+        """Analyze a local file with AI - used by desktop context menu integration."""
         file_path = body.get("file", "")
         model = body.get("model", "gemini")
 
@@ -996,6 +1002,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                 "latency_ms": round(latency * 1000, 1),
                 "cost_usd": round(usage.get("cost_usd", 0), 6),
             })
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError) as _exc:
+            log.debug("Client socket disconnected: %s", _exc)
         except Exception as e:
             self._json_response({"error": str(e)}, 500)
 
@@ -1093,6 +1101,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             })
             self._json_response({"ok": True, "title": title, "file": fname, "delivered_to": delivered})
 
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError) as _exc:
+            log.debug("Client socket disconnected: %s", _exc)
         except Exception as e:
             self._json_response({"error": str(e)}, 500)
 
@@ -1383,11 +1393,11 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         if self._budget_gate():
             return
 
-        # Enrich with URL context (transient — NOT stored in history)
+        # Enrich with URL context (transient - NOT stored in history)
         enriched_message = self._inject_url_context(raw_message)
 
         if not BREAKER.can_proceed():
-            return self._json_response({"error": "Circuit breaker open — too many API failures"}, 503)
+            return self._json_response({"error": "Circuit breaker open - too many API failures"}, 503)
 
         # Get or create session history (LRU-capped so unlimited caller-chosen
         # session_ids can't grow CHAT_HISTORIES without bound)
@@ -1401,7 +1411,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         memory_ctx = MEMORY.build_context(query=raw_message, session=session, scope="chat")
         sys_prompt = f"{CHAT_SYSTEM}\n\n{memory_ctx}" if memory_ctx else CHAT_SYSTEM
 
-        # Build messages — enriched message is ephemeral, history is lean
+        # Build messages - enriched message is ephemeral, history is lean
         messages = [{"role": "system", "content": sys_prompt}]
         messages.extend(trimmed_history)
         messages.append({"role": "user", "content": enriched_message})
@@ -1480,7 +1490,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             return
 
         if not BREAKER.can_proceed():
-            return self._json_response({"error": "Circuit breaker open — too many API failures"}, 503)
+            return self._json_response({"error": "Circuit breaker open - too many API failures"}, 503)
 
         enriched_message = self._inject_url_context(raw_message)
 
@@ -1562,7 +1572,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                         _copy_to_clipboard(ag_payload)
 
                         # --- NATIVE IDE UX INJECTION (opt-in only: FORGE_ALLOW_SHELL_EXEC) ---
-                        # Focuses a window by title match and sends keystrokes — disabled by
+                        # Focuses a window by title match and sends keystrokes - disabled by
                         # default since it's blind automation driven by model output.
                         if FORGE_ALLOW_SHELL_EXEC:
                             try:
@@ -1890,6 +1900,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
                 },
             })
 
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError) as _exc:
+            log.debug("Client socket disconnected: %s", _exc)
         except _HttpBodyError as e:
             self._json_response({"error": e.message}, e.status_code)
         except Exception as e:
@@ -1897,7 +1909,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             self._json_response({"error": str(e)}, 500)
 
     def _api_score(self, body: dict):
-        """Vitalis Fitness Engine — score any code in any language."""
+        """Vitalis Fitness Engine - score any code in any language."""
         code = body.get("code", "")
         language = body.get("language", "auto")
 
@@ -1907,6 +1919,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         try:
             report = fitness_score(code, language)
             self._json_response(report.certificate)
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError) as _exc:
+            log.debug("Client socket disconnected: %s", _exc)
         except _HttpBodyError as e:
             self._json_response({"error": e.message}, e.status_code)
         except Exception as e:
@@ -1989,7 +2003,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             f"  Requirements: {', '.join(spec.get('requirements', []))}\n"
             f"  Notes: {spec.get('implementation_notes', '')}\n\n"
             f"RULES:\n"
-            f"- Write COMPLETE, RUNNABLE code — not pseudo-code or stubs\n"
+            f"- Write COMPLETE, RUNNABLE code - not pseudo-code or stubs\n"
             f"- Include proper error handling, logging, and docstrings\n"
             f"- Include a main() or entry point so it can actually be executed\n"
             f"- Include usage examples in comments or a help message\n"
@@ -2192,6 +2206,8 @@ class ForgeHandler(SimpleHTTPRequestHandler):
             get_tracer().add_step(trace.id, "observation", f"Successfully deployed to {deploy_result.output_path}")
             get_tracer().finish_trace(trace.id, "completed")
 
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError) as _exc:
+            log.debug("Client socket disconnected: %s", _exc)
         except _HttpBodyError as e:
             self._json_response({"error": e.message}, e.status_code)
         except Exception as e:
@@ -2238,15 +2254,18 @@ class ForgeHandler(SimpleHTTPRequestHandler):
     def _json_response(self, data: dict, status: int = 200):
         """Send a JSON response with security headers."""
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self._cors()
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self._cors()
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError) as _exc:
+            log.debug("Client socket disconnected: %s", _exc)
 
     def _cors(self):
-        """CORS headers — locked strictly to exact server origin."""
+        """CORS headers - locked strictly to exact server origin."""
         origin = (self.headers.get("Origin") or "").strip()
         if origin and self._is_exact_server_origin(origin):
             self.send_header("Access-Control-Allow-Origin", origin)
@@ -2258,7 +2277,7 @@ class ForgeHandler(SimpleHTTPRequestHandler):
         """Return True (and send a 402 response) if the configured budget is exhausted."""
         if TRACKER.is_exhausted:
             self._json_response({
-                "error": "Budget exhausted — increase FORGE_BUDGET_USD or wait for the next period.",
+                "error": "Budget exhausted - increase FORGE_BUDGET_USD or wait for the next period.",
                 "total_cost": round(TRACKER.total_cost, 6),
                 "budget_max": TRACKER.budget.max_budget_usd,
             }, 402)
@@ -2318,7 +2337,7 @@ def _safe_vitalis_version() -> str:
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("FORGE_PORT", "8777"))
     # Default to loopback-only. Set FORGE_BIND_HOST=0.0.0.0 explicitly to expose
-    # this on the LAN/WAN — every /api/* route can spend money, read files, and
+    # this on the LAN/WAN - every /api/* route can spend money, read files, and
     # (with FORGE_ALLOW_SHELL_EXEC) run shell commands, so only do this on a
     # trusted network and behind the FORGE_API_KEY.
     bind_host = os.environ.get("FORGE_BIND_HOST", "127.0.0.1")
@@ -2328,7 +2347,7 @@ def main():
     ide_targets = os.environ.get("FORGE_IDE_TARGETS", "antigravity,clipboard")
     print(f"""
 ==============================================================
-  THE FORGE — Multi-Vendor Live API Server
+  THE FORGE - Multi-Vendor Live API Server
   http://localhost:{port}
 ==============================================================
   Dashboard:  http://localhost:{port}/

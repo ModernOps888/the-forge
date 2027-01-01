@@ -1,5 +1,5 @@
 """
-The Forge — Deployer
+The Forge - Deployer
 
 Takes a factory-built artifact and wires it into its natural habitat:
 
@@ -194,7 +194,7 @@ def _deploy_mcp_server(art: Artifact, run_id: str, out: Path) -> DeploymentResul
     # 4. README
     readme = out / "README.md"
     readme.write_text(textwrap.dedent(f"""
-        # Forge-Built MCP Server — {run_id}
+        # Forge-Built MCP Server - {run_id}
         
         ## Quick Start
         ```bash
@@ -300,7 +300,7 @@ def _deploy_cli(art: Artifact, run_id: str, out: Path) -> DeploymentResult:
     tool_py.write_text(art.source, encoding="utf-8")
     files.append("tool.py")
 
-    # Make executable (Unix only — no-op on Windows)
+    # Make executable (Unix only - no-op on Windows)
     try:
         tool_py.chmod(tool_py.stat().st_mode | stat.S_IEXEC)
     except (OSError, AttributeError) as _exc:
@@ -714,7 +714,7 @@ def _deploy_docker(art: Artifact, run_id: str, out: Path) -> DeploymentResult:
 
 
 def _deploy_skill(art: Artifact, run_id: str, out: Path) -> DeploymentResult:
-    """Vitalis .sl skill — compile and register to marketplace."""
+    """Vitalis .sl skill - compile and register to marketplace."""
     files = []
 
     source_sl = out / "skill.sl"
@@ -783,7 +783,7 @@ def _deploy_lean4(art: Artifact, run_id: str, out: Path) -> DeploymentResult:
 
     readme = out / "README.md"
     readme.write_text(textwrap.dedent(f"""
-        # Forge Lean 4 Formal Proof — {run_id}
+        # Forge Lean 4 Formal Proof - {run_id}
 
         Status: {trust_note}
 

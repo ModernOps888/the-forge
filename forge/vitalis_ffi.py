@@ -1,5 +1,5 @@
 """
-Vitalis — Python wrapper for the native Vitalis compiler + JIT runtime.
+Vitalis - Python wrapper for the native Vitalis compiler + JIT runtime.
 
 Usage:
     import vitalis
@@ -121,7 +121,7 @@ _lib = ctypes.CDLL(_dll_path)
 _lib.slang_compile_and_run.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p)]
 _lib.slang_compile_and_run.restype = ctypes.c_int64
 
-# char* slang_check(const char* source)  — returns allocated string, must free
+# char* slang_check(const char* source)  - returns allocated string, must free
 _lib.slang_check.argtypes = [ctypes.c_char_p]
 _lib.slang_check.restype = ctypes.c_void_p
 

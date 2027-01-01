@@ -5,6 +5,14 @@ All notable changes to The Forge are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.3] - 2027-01-01
+
+### Fixed & Hardened
+- **Prebuilt Vitalis CLI Discovery & Cold-Compile Bloat Prevention (`forge/compiler.py`)**: Updated `_vtc()`, `_cli_run()`, `type_check()`, and `lex()` to invoke prebuilt `vtc`/`vitalis` binaries directly or fall back deterministically to the sandboxed pure-Python `.sl` compiler/evaluator unless `FORGE_ALLOW_CARGO_RUN=1` is explicitly enabled, eliminating 30-second cold `cargo run` timeouts and multi-gigabyte sibling `target/debug` `.pdb` bloat.
+- **Bounded Provenance Chain Rotation (`forge/governance.py`, `.gitignore`)**: Added `max_entries` epoch rotation (`FORGE_MAX_PROVENANCE_ENTRIES=2000` default) archiving full verified chains to `.forge_provenance.archive.json` and starting a fresh genesis-anchored chain to prevent unbounded single-file JSON rewrite growth.
+- **Aborted Client Socket Disconnect Guard (`forge_server.py`)**: Handled `(BrokenPipeError, ConnectionAbortedError, ConnectionResetError)` cleanly in `_json_response()` and API handlers so disconnected clients never trigger secondary HTTP 500 write exceptions.
+- **Test Configuration & Clean ASCII Punctuation (`pyproject.toml`, `forge/*`)**: Configured `asyncio_default_fixture_loop_scope = "function"` and standardized clean ASCII punctuation across server, CLI, MCP, and governance modules.
+
 ## [2.6.2] - 2026-12-21
 
 ### Security
@@ -32,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **December 2026 Frontier Model Horizon**: Updated `forge/providers.py`, `forge/budget.py`, `forge_mcp.py`, and dashboard UI to December 2026 frontier models.
 
+[2.6.3]: https://github.com/ModernOps888/the-forge/compare/v2.6.2...v2.6.3
 [2.6.2]: https://github.com/ModernOps888/the-forge/compare/v2.6.1...v2.6.2
 [2.6.1]: https://github.com/ModernOps888/the-forge/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/ModernOps888/the-forge/compare/v2.5.0...v2.6.0

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-The Forge — Nexus MCP Server
+The Forge - Nexus MCP Server
 
 A full Model Context Protocol server that exposes The Forge's entire engine
 as callable tools for Claude, Cursor, VS Code Copilot, or any MCP-compatible agent.
@@ -8,16 +8,16 @@ as callable tools for Claude, Cursor, VS Code Copilot, or any MCP-compatible age
 Transport: JSON-RPC 2.0 over stdio (standard MCP transport)
 
 Tools exposed:
-  forge_compile        — Compile .sl code through 7-gate Vitalis pipeline
-  forge_build          — Agent Factory: build any artifact from description
-  forge_research       — Fan query to all selected models
-  forge_consensus      — All models → synthesis
-  forge_chat           — Chat with any model, cost-tracked
-  forge_benchmark      — Benchmark .sl code via Vitalis native hotpaths
-  forge_budget         — Current spend, tokens, remaining budget
-  forge_market_search  — Search the skill marketplace
-  forge_market_publish — Publish an artifact to marketplace
-  forge_provenance     — Audit trail for any entity
+  forge_compile        - Compile .sl code through 7-gate Vitalis pipeline
+  forge_build          - Agent Factory: build any artifact from description
+  forge_research       - Fan query to all selected models
+  forge_consensus      - All models → synthesis
+  forge_chat           - Chat with any model, cost-tracked
+  forge_benchmark      - Benchmark .sl code via Vitalis native hotpaths
+  forge_budget         - Current spend, tokens, remaining budget
+  forge_market_search  - Search the skill marketplace
+  forge_market_publish - Publish an artifact to marketplace
+  forge_provenance     - Audit trail for any entity
 
 Usage (add to Cursor / VS Code MCP config):
   {
@@ -145,7 +145,7 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "description": {"type": "string", "description": "What to build — be specific and technical"},
+                "description": {"type": "string", "description": "What to build - be specific and technical"},
                 "artifact_type": {
                     "type": "string",
                     "enum": list(ARTIFACT_TYPES.keys()) + ["auto"],
@@ -683,7 +683,7 @@ def handle_request(req: dict) -> dict | None:
             "result": {
                 "protocolVersion": "2025-11-25",
                 "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "the-forge", "version": "2.6.2"},
+                "serverInfo": {"name": "the-forge", "version": "2.6.3"},
             },
         }
 
@@ -738,7 +738,7 @@ def handle_request(req: dict) -> dict | None:
 
 
 def main():
-    print(f"[Forge MCP] Server starting — {len(TOOLS)} tools", file=sys.stderr)
+    print(f"[Forge MCP] Server starting - {len(TOOLS)} tools", file=sys.stderr)
     print(f"[Forge MCP] Vitalis: {vitalis_version()}", file=sys.stderr)
     print(f"[Forge MCP] Models: {list(MODELS.keys())}", file=sys.stderr)
 

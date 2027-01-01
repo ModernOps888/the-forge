@@ -1,4 +1,4 @@
-"""The Forge — Enterprise Multi-Agent Agent Factory & Code Evolution Platform."""
+"""The Forge - Enterprise Multi-Agent Agent Factory & Code Evolution Platform."""
 
 from .models import (
     Challenge, Submission, Generation, Tournament,
@@ -30,7 +30,7 @@ from .fitness_engine import score as score_code, score as fitness_score, Vitalis
 from .memory import MemoryEngine, get_memory
 from .tracer import ExecutionTracer, get_tracer
 
-__version__ = "2.6.2"
+__version__ = "2.6.3"
 __all__ = [
     # Core
     "Arena", "ArenaConfig",

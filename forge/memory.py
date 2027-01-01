@@ -1,11 +1,11 @@
 """
-Forge Memory & Skills Engine — powered by Vitalis v60 hotpaths
+Forge Memory & Skills Engine - powered by Vitalis v60 hotpaths
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 Three-tier memory architecture:
-  Tier 1 WORKING    — in-RAM per session, cosine dedup via Vitalis
-  Tier 2 EPISODIC   — JSON on disk, EMA importance decay
-  Tier 3 SEMANTIC   — skills + instructions injected into system prompts
+  Tier 1 WORKING    - in-RAM per session, cosine dedup via Vitalis
+  Tier 2 EPISODIC   - JSON on disk, EMA importance decay
+  Tier 3 SEMANTIC   - skills + instructions injected into system prompts
 
 Vitalis hotpaths used:
   hotpath_cosine_similarity  → semantic deduplication & retrieval ranking

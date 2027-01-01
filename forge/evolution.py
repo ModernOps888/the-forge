@@ -1,5 +1,5 @@
 """
-The Forge — Code Evolution Engine (Vitalis Hotpath Edition)
+The Forge - Code Evolution Engine (Vitalis Hotpath Edition)
 
 Uses Vitalis native Rust hotpaths (with exact pure-Python math fallbacks) for selection and exploration:
   - Boltzmann selection probabilities       (hotpath_boltzmann_select)
@@ -334,11 +334,11 @@ _MUTATIONS = [
 ]
 
 
-# ── Selection — Vitalis Hotpath Powered ───────────────────────────────────────
+# ── Selection - Vitalis Hotpath Powered ───────────────────────────────────────
 
 def boltzmann_select(population: list[Submission], temperature: float = 1.2) -> Submission:
     """
-    Boltzmann (softmax) selection — temperature controls exploration/exploitation.
+    Boltzmann (softmax) selection - temperature controls exploration/exploitation.
     T→0: greedy. T→∞: uniform random.
     """
     if not population:
@@ -528,7 +528,7 @@ def evolve_generation(
                 advance_step=True,
             )
 
-    # 1. Elites — pass through unchanged
+    # 1. Elites - pass through unchanged
     elites = elite_select(parents, config.elite_count)
     for e in elites:
         offspring.append(Submission(

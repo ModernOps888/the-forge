@@ -1,5 +1,5 @@
 """
-The Forge — Replay Engine & Deterministic Reproducibility
+The Forge - Replay Engine & Deterministic Reproducibility
 
 Given the same seed + config + challenge, The Forge produces the exact same
 evolution trajectory, champion, and fitness scores.

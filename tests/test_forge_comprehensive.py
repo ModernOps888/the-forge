@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-The Forge v2.6.2 - Comprehensive End-to-End Verification Suite
+The Forge v2.6.3 - Comprehensive End-to-End Verification Suite
 ==============================================================
 Tests all 16 core modules in `forge/`, CLI subcommands (`forge_cli.py`),
 live HTTP server (`forge_server.py`) + security gates, and MCP server
@@ -110,7 +110,7 @@ class TestForgeCoreSuite(unittest.TestCase):
 
     def test_01_sdk_exports_and_version(self):
         import forge
-        self.assertEqual(forge.__version__, "2.6.2")
+        self.assertEqual(forge.__version__, "2.6.3")
         required_exports = [
             "Arena", "ArenaConfig", "Challenge", "Submission", "FitnessScore",
             "CompilationGate", "Provider", "CompilationResult", "Tournament",
@@ -668,7 +668,7 @@ class TestForgeCoreSuite(unittest.TestCase):
 
         # Initialize
         init_resp = forge_mcp.handle_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-        self.assertEqual(init_resp["result"]["serverInfo"]["version"], "2.6.2")
+        self.assertEqual(init_resp["result"]["serverInfo"]["version"], "2.6.3")
 
         # Notifications without id must return None; ping and non-object requests handled per JSON-RPC 2.0
         self.assertIsNone(forge_mcp.handle_request({"jsonrpc": "2.0", "method": "notifications/roots/list_changed"}))
@@ -1097,10 +1097,22 @@ class TestForgeCoreSuite(unittest.TestCase):
         self.assertTrue(pyproject_path.is_file())
         pp = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
         self.assertEqual(pp["project"]["name"], "the-forge")
-        self.assertEqual(pp["project"]["version"], "2.6.2")
+        self.assertEqual(pp["project"]["version"], "2.6.3")
         self.assertEqual(pp["project"]["dependencies"], [])
         self.assertIn("pytest>=9.0.3,<10.0.0", pp["project"]["optional-dependencies"]["dev"])
         self.assertIn("pillow>=13.0.0,<14.0.0", pp["project"]["optional-dependencies"]["desktop"])
+
+        # 5. ProvenanceChain bounded epoch rotation preserves genesis-to-head verify_integrity
+        from forge.governance import ProvenanceChain
+        with tempfile.TemporaryDirectory() as td:
+            pfile = Path(td) / "prov.json"
+            bounded = ProvenanceChain(persist_path=pfile, max_entries=3)
+            for idx in range(5):
+                bounded.record("test_event", f"ent_{idx}", "unit_test", {"i": idx})
+            valid, cnt = bounded.verify_integrity()
+            self.assertTrue(valid)
+            self.assertEqual(cnt, 2)
+            self.assertTrue(pfile.with_suffix(".archive.json").is_file())
 
 
 if __name__ == "__main__":

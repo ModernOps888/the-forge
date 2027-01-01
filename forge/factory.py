@@ -1,5 +1,5 @@
 """
-The Forge — Agent Factory (Multi-Language)
+The Forge - Agent Factory (Multi-Language)
 
 The centerpiece of The Forge Nexus Protocol.
 
@@ -14,7 +14,7 @@ Builds production-grade code artifacts in ANY language from natural language:
   Scoring pipeline:
     1. LLM generation (4 models compete)
     2. Vitalis hotpath-based heuristic scoring (line count, import density,
-       error handling ratio, complexity estimate) — sub-µs via native Rust
+       error handling ratio, complexity estimate) - sub-µs via native Rust
     3. LLM scoring (Gemini, cheapest) for semantic quality
     4. Final score = 0.4*LLM + 0.6*heuristic (trust math over LLM)
     5. Winner saved + deployed + registered to marketplace
@@ -216,7 +216,7 @@ class Artifact:
 
 @dataclass
 class FactoryResult:
-    """Result from a factory run — all artifacts + winner."""
+    """Result from a factory run - all artifacts + winner."""
     run_id: str = ""
     description: str = ""
     artifact_type: str = ""
@@ -644,7 +644,7 @@ LANGUAGE: {language}
 
 Write the complete, production-ready implementation.
 Every import, every function, every edge case.
-Principal engineer quality — not a tutorial, not a demo.
+Principal engineer quality - not a tutorial, not a demo.
 Return ONLY the code."""
     return prompt
 

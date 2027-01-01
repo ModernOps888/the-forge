@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-The Forge CLI — Multi-Agent Code Evolution Platform
+The Forge CLI - Multi-Agent Code Evolution Platform
 
 Usage:
     python forge_cli.py arena                          # Real LLMs via OpenRouter
@@ -71,7 +71,7 @@ def _require_provider_key(models: list[str] | None = None) -> None:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ARENA — Real LLM tournament via Smart Routing
+# ARENA - Real LLM tournament via Smart Routing
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def cmd_arena(args):
@@ -87,7 +87,7 @@ def cmd_arena(args):
 
     _require_provider_key(model_names)
 
-    print(f"🔥 LIVE TOURNAMENT — Real LLMs via Smart Routing")
+    print(f"🔥 LIVE TOURNAMENT - Real LLMs via Smart Routing")
     print(f"   Available models: {', '.join(MODELS.keys())}\n")
 
     challenge = _load_or_default_challenge(args)
@@ -119,7 +119,7 @@ def cmd_arena(args):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# DEMO — Offline mock tournament
+# DEMO - Offline mock tournament
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def cmd_demo(args):
@@ -157,7 +157,7 @@ def cmd_demo(args):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# TEST-PROVIDERS — Smoke-test each LLM
+# TEST-PROVIDERS - Smoke-test each LLM
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def cmd_test_providers(args):
@@ -314,7 +314,7 @@ def _save_results(tournament, challenge):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# CHAT — Interactive multi-agent conversation
+# CHAT - Interactive multi-agent conversation
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def cmd_chat(args):
@@ -324,7 +324,7 @@ def cmd_chat(args):
     _require_provider_key([model])
 
     tracker = get_tracker(BudgetConfig(max_budget_usd=args.budget))
-    print(f"💬 Chat mode — model: {model} ({MODELS.get(model, model)})")
+    print(f"💬 Chat mode - model: {model} ({MODELS.get(model, model)})")
     print(f"💰 Budget: ${args.budget:.2f}  │  Type 'quit' to exit, 'switch <model>' to change")
     print(f"   Models: {', '.join(MODELS.keys())}")
     print(f"{'─' * 60}\n")
@@ -369,7 +369,7 @@ def cmd_chat(args):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# RESEARCH — Fan query to all models
+# RESEARCH - Fan query to all models
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def cmd_research(args):
@@ -398,7 +398,7 @@ def cmd_research(args):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# CONSENSUS — All models + synthesis
+# CONSENSUS - All models + synthesis
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def cmd_consensus(args):
@@ -434,7 +434,7 @@ def cmd_consensus(args):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# BUDGET — Show cost report
+# BUDGET - Show cost report
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def cmd_budget(args):
@@ -447,7 +447,7 @@ def cmd_budget(args):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# BUILD — Agent Factory
+# BUILD - Agent Factory
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def cmd_build(args):
@@ -467,7 +467,7 @@ def cmd_build(args):
         lines = src.split("\n")
         print("\n".join(lines[:60]))
         if len(lines) > 60:
-            print(f"  ... ({len(lines)-60} more lines) — see {result.output_path}")
+            print(f"  ... ({len(lines)-60} more lines) - see {result.output_path}")
 
     # Print budget summary
     tracker = get_tracker()
@@ -476,7 +476,7 @@ def cmd_build(args):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ORCHESTRATE — Master LLM Planner -> Local SLM Solver
+# ORCHESTRATE - Master LLM Planner -> Local SLM Solver
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def cmd_orchestrate(args):
@@ -547,7 +547,7 @@ def cmd_orchestrate(args):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# MARKET — Marketplace
+# MARKET - Marketplace
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def cmd_market(args):
@@ -561,14 +561,14 @@ def cmd_market(args):
         if not results:
             print("  No items found.")
             return
-        print(f"\n  Marketplace — {len(results)} result(s):\n")
+        print(f"\n  Marketplace - {len(results)} result(s):\n")
         for e in results:
             fitness_str = f"fitness:{e.fitness:.1f}" if e.fitness > 0 else ""
             print(f"  [{e.kind:8s}] {e.id:20s} | {e.name:30s} | {fitness_str:12s} | {e.description[:50]}")
 
     elif cmd == "list":
         items = mp.list_all()
-        print(f"\n  Marketplace — {len(items)} items:\n")
+        print(f"\n  Marketplace - {len(items)} items:\n")
         for e in items:
             print(f"  [{e.kind:8s}] {e.id:20s}  {e.name}")
         print(f"\n  {mp.summary()}")
@@ -585,7 +585,7 @@ def cmd_market(args):
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def main():
-    parser = argparse.ArgumentParser(prog="forge", description="The Forge — Multi-Agent Code Evolution Platform")
+    parser = argparse.ArgumentParser(prog="forge", description="The Forge - Multi-Agent Code Evolution Platform")
     sub = parser.add_subparsers(dest="command", help="Commands")
 
     # arena (real LLMs)
@@ -598,7 +598,7 @@ def main():
 
     # chat (interactive)
     p_chat = sub.add_parser("chat", help="Interactive multi-agent chat")
-    p_chat.add_argument("--model", "-m", default="gemini", help="Model (default: gemini — cheapest)")
+    p_chat.add_argument("--model", "-m", default="gemini", help="Model (default: gemini - cheapest)")
     p_chat.add_argument("--budget", "-b", type=float, default=1.00, help="Budget cap in USD")
 
     # research (fan-out)

@@ -1,16 +1,16 @@
 """
-The Forge — Vitalis Polyglot Fitness Engine
+The Forge - Vitalis Polyglot Fitness Engine
 
 Scores code in ANY language across the 6 Vitalis fitness dimensions.
-No external linters required — pure AST + heuristic analysis.
+No external linters required - pure AST + heuristic analysis.
 
 Dimensions:
-  1. Correctness   (30%) — Parseable/runnable, no obvious errors
-  2. Performance   (25%) — Complexity, anti-patterns, algorithmic efficiency
-  3. Code Quality  (15%) — Naming, docs, structure, style
-  4. Robustness    (15%) — Error handling, input validation, edge cases
-  5. Efficiency    (10%) — Memory patterns, allocations, resource usage
-  6. Novelty       ( 5%) — Code distance from trivial/boilerplate patterns
+  1. Correctness   (30%) - Parseable/runnable, no obvious errors
+  2. Performance   (25%) - Complexity, anti-patterns, algorithmic efficiency
+  3. Code Quality  (15%) - Naming, docs, structure, style
+  4. Robustness    (15%) - Error handling, input validation, edge cases
+  5. Efficiency    (10%) - Memory patterns, allocations, resource usage
+  6. Novelty       ( 5%) - Code distance from trivial/boilerplate patterns
 """
 
 from __future__ import annotations
@@ -216,7 +216,7 @@ def _py_correctness(code: str) -> DimensionScore:
     unknown = all_imports - good
     if unknown:
         flags.append(f"THIRD_PARTY_IMPORTS: {', '.join(list(unknown)[:3])}")
-        # Not a deduction — third-party is fine
+        # Not a deduction - third-party is fine
 
     # Check if `re.` functions are used without importing `re`
     if re.search(r"\bre\.(search|match|findall|sub|compile|split)\b", code) and "re" not in all_imports:
@@ -320,7 +320,7 @@ def _py_code_quality(code: str) -> DimensionScore:
 
 def _py_robustness(code: str) -> DimensionScore:
     flags = []
-    score = 0.5  # Start at 50 — must earn points
+    score = 0.5  # Start at 50 - must earn points
 
     try:
         tree = ast.parse(code)

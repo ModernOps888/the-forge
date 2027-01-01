@@ -1,5 +1,5 @@
 """
-The Forge — Statistical Benchmarking (Vitalis Hotpath Edition)
+The Forge - Statistical Benchmarking (Vitalis Hotpath Edition)
 
 Primary: delegates heavy math to Vitalis native Rust hotpaths (<1µs per op).
 Fallback: pure Python Welford & order statistics if DLL unavailable.

@@ -1,5 +1,5 @@
 """
-The Forge — Governance, Compliance & Formal Verification
+The Forge - Governance, Compliance & Formal Verification
 
 Enterprise-grade governance layer providing:
   - Immutable provenance chain (SHA-256 Merkle-style)
@@ -45,24 +45,36 @@ class ProvenanceEntry:
 
 
 _DEFAULT_PROVENANCE_PATH = Path(__file__).resolve().parent.parent / ".forge_provenance.json"
+_DEFAULT_MAX_PROVENANCE_ENTRIES = max(0, int(os.environ.get("FORGE_MAX_PROVENANCE_ENTRIES", "2000") or "2000"))
 
 
 class ProvenanceChain:
     """
-    Append-only, hash-chained provenance ledger.
+    Append-only, hash-chained provenance ledger with bounded epoch rotation.
     Every action on every submission is recorded with cryptographic integrity.
     The chain is tamper-evident: modifying any entry invalidates all subsequent hashes.
     """
 
-    def __init__(self, persist_path: Optional[str | Path] = None):
+    def __init__(self, persist_path: Optional[str | Path] = None, max_entries: Optional[int] = None):
         self._lock = threading.RLock()
         self._entries: list[ProvenanceEntry] = []
         self._head_hash: str = "0" * 64  # genesis
         self._persist_path: Optional[Path] = Path(persist_path) if persist_path else None
+        self._max_entries: int = _DEFAULT_MAX_PROVENANCE_ENTRIES if max_entries is None else max(0, int(max_entries))
         self.tampered_at_load: bool = False
 
     def record(self, event_type: str, entity_id: str, actor: str, data: dict | None = None) -> ProvenanceEntry:
         with self._lock:
+            if self._max_entries > 0 and len(self._entries) >= self._max_entries:
+                if self._persist_path is not None:
+                    try:
+                        archive_path = self._persist_path.with_suffix(".archive.json")
+                        self.save_to_disk(archive_path)
+                    except Exception as _exc:
+                        logging.getLogger("forge").debug("Non-fatal archive exception: %s", _exc)
+                self._entries.clear()
+                self._head_hash = "0" * 64
+
             entry = ProvenanceEntry(
                 timestamp=time.time(),
                 event_type=event_type,

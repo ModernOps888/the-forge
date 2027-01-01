@@ -1,7 +1,7 @@
 """
-The Forge — Arena Orchestrator (Elite Edition)
+The Forge - Arena Orchestrator (Elite Edition)
 
-The full tournament loop — everything wired together:
+The full tournament loop - everything wired together:
   - Multi-LLM seeding via pluggable provider functions
   - Vitalis 7-gate compiler as impartial judge
   - Multi-objective fitness: correctness, speed, quality, robustness, novelty
@@ -91,7 +91,7 @@ class ArenaConfig:
 
 def mock_provider(name: str) -> ProviderFn:
     """
-    Mock LLM provider — returns structurally valid, self-contained .sl code
+    Mock LLM provider - returns structurally valid, self-contained .sl code
     with different algorithmic styles per provider. Adapts to array or scalar signatures.
     """
     def _parse_sig(sig: str) -> tuple[str, list[tuple[str, str]], str]:
@@ -353,7 +353,7 @@ class Arena:
 
         if self.config.verbose:
             print(f"\n{'═' * 65}")
-            print(f"  ⚔️   THE FORGE — Tournament")
+            print(f"  ⚔️   THE FORGE - Tournament")
             print(f"  📋  Challenge  : {challenge.name}")
             print(f"  🧬  Providers  : {', '.join(self.providers)}")
             print(f"  🔧  Vitalis    : {vitalis_ver}")
@@ -374,7 +374,7 @@ class Arena:
 
         self._vitalis_evo_register(challenge, gen_0)
 
-        # ── Generations 1–N: Evolve ────────────────────────────────────
+        # ── Generations 1-N: Evolve ────────────────────────────────────
         stale = 0
         best_fitness = gen_0.champion_fitness
         active_parents = self._prune_dead_end_trajectories(gen_0, kls_0, tournament.id)
@@ -513,7 +513,7 @@ class Arena:
                 sub.status = SubmissionStatus.FAILED
                 continue
 
-            # Gate 1–7: full Vitalis compiler pipeline
+            # Gate 1-7: full Vitalis compiler pipeline
             result = _c.compile_and_run(sub.source_code, self.config.execution_timeout_sec)
             sub.compilation = result
 
@@ -744,7 +744,7 @@ class Arena:
             if champion.mutations:
                 notes += f"[{', '.join(champion.mutations[:2])}]"
 
-        diversity_str = f"{diversity:.2f}" if diversity > 0 else "  —  "
+        diversity_str = f"{diversity:.2f}" if diversity > 0 else "  -  "
         print(
             f"  {gen.number:>4}  {len(scored):>7}  {len(failed):>7}  "
             f"{gen.champion_fitness:>10.2f}  {diversity_str:>10}  {notes}"

@@ -1,8 +1,8 @@
 """
-The Forge — Vitalis Compiler Integration (Elite FFI Edition)
+The Forge - Vitalis Compiler Integration (Elite FFI Edition)
 
-Primary path: ctypes DLL — zero subprocess overhead, <5ms compile+JIT.
-Secondary path: cargo run CLI — ~400ms, used if DLL unavailable but Vitalis repo present.
+Primary path: ctypes DLL - zero subprocess overhead, <5ms compile+JIT.
+Secondary path: cargo run CLI - ~400ms, used if DLL unavailable but Vitalis repo present.
 Fallback path: built-in sandboxed Python .sl compiler & evaluator (zero external deps).
 
 Exposes the full Vitalis compiler pipeline:
@@ -916,12 +916,12 @@ def _py_bench(source: str, runs: int, tpr: float) -> list[float]:
 # ── FFI Paths (<5ms) ─────────────────────────────────────────────────────────
 
 def _ffi_run(source: str, timeout: float) -> CompilationResult:
-    """Compile and run via FFI — zero subprocess overhead.
+    """Compile and run via FFI - zero subprocess overhead.
     Pre-validates with type-checker to avoid DLL panics on malformed code.
     """
     t0 = time.perf_counter()
     try:
-        # Pre-flight: type-check first (safe — no codegen, no panic risk)
+        # Pre-flight: type-check first (safe - no codegen, no panic risk)
         errors = _ffi.check(source)
         if errors:
             ms = (time.perf_counter() - t0) * 1000
@@ -944,7 +944,7 @@ def _ffi_run(source: str, timeout: float) -> CompilationResult:
             error=str(e), compile_time_ms=(time.perf_counter() - t0) * 1000,
         )
     except Exception:
-        # FFI crash fallback — switch to CLI/Python fallback for this call
+        # FFI crash fallback - switch to CLI/Python fallback for this call
         ms = (time.perf_counter() - t0) * 1000
         cli_result = _cli_run(source, timeout)
         return CompilationResult(
@@ -982,7 +982,7 @@ def _ffi_lex(source: str) -> CompilationResult:
 
 
 def _ffi_bench(source: str, runs: int, timeout_per_run: float) -> list[float]:
-    """Sub-millisecond per call — no subprocess, no cargo."""
+    """Sub-millisecond per call - no subprocess, no cargo."""
     times = []
     for _ in range(runs):
         t0 = time.perf_counter()
@@ -996,9 +996,46 @@ def _ffi_bench(source: str, runs: int, timeout_per_run: float) -> list[float]:
 
 # ── CLI Fallback (~400ms) & Pure-Python Fallback ──────────────────────────────
 
+def _find_prebuilt_vitalis_cli() -> Optional[Path]:
+    """Locate an already-built Vitalis CLI binary (`vtc` or `vitalis`) without spawning a cold `cargo run` build."""
+    if not VITALIS_ROOT:
+        return None
+    exe_suffix = ".exe" if os.name == "nt" else ""
+    for profile in ("release", "debug"):
+        for name in ("vtc", "vitalis"):
+            cand = VITALIS_ROOT / "target" / profile / f"{name}{exe_suffix}"
+            if cand.is_file():
+                return cand
+    return None
+
+
+def _has_cli_runner() -> bool:
+    """Return True only when a prebuilt CLI binary exists or FORGE_ALLOW_CARGO_RUN=1 is explicitly opted in."""
+    if _find_prebuilt_vitalis_cli() is not None:
+        return True
+    return (
+        os.getenv("FORGE_ALLOW_CARGO_RUN", "0").strip() == "1"
+        and VITALIS_CARGO is not None
+        and VITALIS_CARGO.exists()
+    )
+
+
 def _vtc(cmd: str, sl_path: Path, timeout: float) -> tuple[int, str, str]:
-    if not VITALIS_CARGO or not VITALIS_CARGO.exists():
-        return -1, "", "vitalis_cargo_missing"
+    prebuilt = _find_prebuilt_vitalis_cli()
+    if prebuilt is not None:
+        try:
+            r = subprocess.run(
+                [str(prebuilt), cmd, str(sl_path)],
+                capture_output=True, text=True, timeout=timeout, cwd=str(VITALIS_ROOT),
+            )
+            return r.returncode, r.stdout.strip(), r.stderr.strip()
+        except subprocess.TimeoutExpired:
+            return -1, "", f"Timeout after {timeout}s"
+        except FileNotFoundError:
+            return -1, "", "vitalis_cli_missing"
+
+    if not _has_cli_runner():
+        return -1, "", "vitalis_cli_unbuilt"
     try:
         r = subprocess.run(
             ["cargo", "run", "--manifest-path", str(VITALIS_CARGO), "--", cmd, str(sl_path)],
@@ -1019,7 +1056,7 @@ def _tmp_sl(source: str) -> Path:
 
 
 def _cli_run(source: str, timeout: float) -> CompilationResult:
-    if not VITALIS_CARGO or not VITALIS_CARGO.exists():
+    if not _has_cli_runner():
         return _py_run(source, timeout)
     f = _tmp_sl(source)
     try:
@@ -1027,6 +1064,8 @@ def _cli_run(source: str, timeout: float) -> CompilationResult:
         rc, out, err = _vtc("run", f, timeout)
         ms = (time.perf_counter() - t0) * 1000
         if rc != 0:
+            if err in ("vitalis_cli_unbuilt", "vitalis_cli_missing", "cargo not found"):
+                return _py_run(source, timeout)
             err_msg = err or out or "Compilation failed"
             return CompilationResult(success=False, gate_reached=_gate_from_error(err_msg), error=err_msg, compile_time_ms=ms)
         return CompilationResult(success=True, gate_reached=CompilationGate.EXECUTE, output=out,
@@ -1039,7 +1078,7 @@ def _cli_run(source: str, timeout: float) -> CompilationResult:
 
 
 def _cli_bench(source: str, runs: int, tpr: float) -> list[float]:
-    if not VITALIS_CARGO or not VITALIS_CARGO.exists():
+    if not _has_cli_runner():
         return _py_bench(source, runs, tpr)
     f = _tmp_sl(source)
     times = []
@@ -1083,12 +1122,14 @@ def type_check(source_code: str) -> CompilationResult:
     """Run the Vitalis type-checker only (no JIT, no execution)."""
     if _ensure_ffi():
         return _ffi_check(source_code)
-    if not VITALIS_CARGO or not VITALIS_CARGO.exists():
+    if not _has_cli_runner():
         return _py_check(source_code)
     f = _tmp_sl(source_code)
     try:
         t0 = time.perf_counter()
         rc, out, err = _vtc("check", f, 15.0)
+        if rc != 0 and err in ("vitalis_cli_unbuilt", "vitalis_cli_missing", "cargo not found"):
+            return _py_check(source_code)
         ms = (time.perf_counter() - t0) * 1000
         return CompilationResult(success=(rc == 0),
                                   gate_reached=CompilationGate.TYPE_CHECK if rc == 0 else _gate_from_error(err),
@@ -1101,15 +1142,17 @@ def type_check(source_code: str) -> CompilationResult:
 
 
 def lex(source_code: str) -> CompilationResult:
-    """Lex source code — returns token stream."""
+    """Lex source code - returns token stream."""
     if _ensure_ffi():
         return _ffi_lex(source_code)
-    if not VITALIS_CARGO or not VITALIS_CARGO.exists():
+    if not _has_cli_runner():
         return _py_lex(source_code)
     f = _tmp_sl(source_code)
     try:
         t0 = time.perf_counter()
         rc, out, err = _vtc("lex", f, 10.0)
+        if rc != 0 and err in ("vitalis_cli_unbuilt", "vitalis_cli_missing", "cargo not found"):
+            return _py_lex(source_code)
         ms = (time.perf_counter() - t0) * 1000
         return CompilationResult(success=(rc == 0), gate_reached=CompilationGate.LEX,
                                   output=out, error=err if rc != 0 else "",
@@ -1153,7 +1196,7 @@ def benchmark_execution(source_code: str, runs: int = 30, timeout_per_run: float
 
 
 def validate_safety(source_code: str) -> tuple[bool, list[str]]:
-    """Capability gate — reject unsafe FFI patterns before compilation."""
+    """Capability gate - reject unsafe FFI patterns before compilation."""
     denied = {
         "file_write": "Unauthorized file write",
         "file_delete": "Unauthorized file delete",
@@ -1183,7 +1226,7 @@ def vitalis_version() -> str:
     """Return the loaded Vitalis version string."""
     if _ensure_ffi():
         return _ffi.version()
-    if VITALIS_CARGO and VITALIS_CARGO.exists():
+    if _has_cli_runner():
         return "v1333 (CLI mode)"
     return "v1333-py (Python fallback)"
 

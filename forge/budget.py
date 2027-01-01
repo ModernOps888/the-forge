@@ -1,5 +1,5 @@
 """
-The Forge — Budget, Cost & Token Observability
+The Forge - Budget, Cost & Token Observability
 
 MCPlex/AgentLens-inspired cost tracking, token optimization, and budget governance.
 
@@ -47,7 +47,7 @@ PRICING = {
     "openai/gpt-6-luna":            {"input": 0.10, "output": 0.50},
     "meta-llama/llama-4-maverick":  {"input": 0.35, "output": 0.45},
     "meta-llama/llama-4-scout":     {"input": 0.18, "output": 0.25},
-    # Local SLM (free — runs on local GPU/CPU via Ollama)
+    # Local SLM (free - runs on local GPU/CPU via Ollama)
     "qwen2.5-coder:7b":             {"input": 0.00, "output": 0.00},
     "llama3.2:latest":              {"input": 0.00, "output": 0.00},
     "codellama:7b":                 {"input": 0.00, "output": 0.00},
@@ -100,7 +100,7 @@ class BudgetConfig:
 
 class CostTracker:
     """
-    Full cost and token observability — tracks every API call,
+    Full cost and token observability - tracks every API call,
     computes running costs, enforces budgets, and optimizes spend.
     """
 
@@ -281,7 +281,7 @@ class CostTracker:
                 )
                 if pricing["output"] > 5.0 and data["calls"] > 10:
                     hints.append(
-                        f"Consider using a cheaper model for '{p}' — "
+                        f"Consider using a cheaper model for '{p}' - "
                         f"${pricing['output']}/M output tokens, {data['calls']} calls"
                     )
 
@@ -289,13 +289,13 @@ class CostTracker:
                 if t.output_tokens > 500 and t.response_chars < 200:
                     hints.append(
                         f"Model {t.provider_name} returned {t.output_tokens} tokens "
-                        f"but only {t.response_chars} useful chars — consider stricter max_tokens"
+                        f"but only {t.response_chars} useful chars - consider stricter max_tokens"
                     )
 
             avg_input = self._total_input_tokens / max(self._request_count, 1)
             if avg_input > 800:
                 hints.append(
-                    f"Average input is {avg_input:.0f} tokens — "
+                    f"Average input is {avg_input:.0f} tokens - "
                     f"consider shortening system prompt"
                 )
 

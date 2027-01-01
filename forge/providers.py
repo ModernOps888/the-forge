@@ -1,5 +1,5 @@
 """
-The Forge — Multi-Vendor LLM Providers with Smart Routing
+The Forge - Multi-Vendor LLM Providers with Smart Routing
 
 Smart routing architecture:
   1. If a direct vendor API key is set (e.g. ANTHROPIC_API_KEY), call the vendor directly.
@@ -173,7 +173,7 @@ def _pick_available_model(preferred: str, tier: str = "simple") -> str:
 
 
 def get_vendor_status() -> dict[str, dict]:
-    """Return connection status for every vendor — used by /api/vendor-health."""
+    """Return connection status for every vendor - used by /api/vendor-health."""
     vendors = {
         "openrouter":  {"key_env": "OPENROUTER_API_KEY",  "endpoint": OPENROUTER_URL},
         "anthropic":   {"key_env": "ANTHROPIC_API_KEY",   "endpoint": ANTHROPIC_URL},
@@ -200,10 +200,10 @@ def _get_compute_mode() -> str:
     """Get configured compute mode.
     
     Values:
-      auto  — detect GPU, fallback to CPU (default)
-      gpu   — force GPU (all layers)
-      cpu   — force CPU only (num_gpu=0)
-      split — split across GPU+CPU (num_gpu=half)
+      auto  - detect GPU, fallback to CPU (default)
+      gpu   - force GPU (all layers)
+      cpu   - force CPU only (num_gpu=0)
+      split - split across GPU+CPU (num_gpu=half)
     """
     return os.environ.get("FORGE_COMPUTE", "auto").lower()
 
@@ -358,7 +358,7 @@ MODELS = {
     "gpt-nano":      "openai/gpt-6-luna",
     "gemini-lite":   "google/gemini-3.8-flash",
     "llama-4":       "meta-llama/llama-4-maverick",
-    # Local models (run via Ollama — GPU, CPU, or Apple Silicon)
+    # Local models (run via Ollama - GPU, CPU, or Apple Silicon)
     "qwen-local":    "qwen2.5-coder:7b",
     "llama-local":   "llama3.2:latest",
     "codellama":     "codellama:7b",
@@ -403,7 +403,7 @@ CRITICAL RULES:
 4. Include a main() function that calls your solution with a test case and returns the result.
 """
 
-CHAT_SYSTEM = """You are a brilliant AI assistant in The Forge — a multi-agent code evolution platform.
+CHAT_SYSTEM = """You are a brilliant AI assistant in The Forge - a multi-agent code evolution platform.
 You can research topics, analyze code, compare approaches, and provide expert-level answers.
 Be concise, technically precise, and provide concrete examples when useful.
 If asked about code, prefer Vitalis .sl syntax (Rust-like, JIT compiled) but also understand all major languages.

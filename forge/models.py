@@ -1,5 +1,5 @@
 """
-The Forge — Data Models
+The Forge - Data Models
 
 Core data structures for the multi-agent code evolution platform.
 Every entity is immutable and timestamped for full auditability.

@@ -1,5 +1,5 @@
 """
-The Forge — Native Desktop Integration
+The Forge - Native Desktop Integration
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 System tray application providing always-on access to The Forge.
 
@@ -350,7 +350,7 @@ def create_tray_icon():
         pystray.MenuItem("❌ Quit", quit_app),
     )
 
-    icon = pystray.Icon("TheForge", icon_image, "The Forge — Agentic AI", menu)
+    icon = pystray.Icon("TheForge", icon_image, "The Forge - Agentic AI", menu)
 
     print("  [Desktop] System tray icon active")
     notify("The Forge", "🔥 Desktop integration active. Right-click the tray icon for options.")
@@ -365,7 +365,7 @@ def _quick_chat_dialog():
     from tkinter import scrolledtext
 
     root = tk.Tk()
-    root.title("The Forge — Quick Chat")
+    root.title("The Forge - Quick Chat")
     root.geometry("600x400")
     root.configure(bg="#0a0b1a")
     root.attributes("-topmost", True)
@@ -383,7 +383,7 @@ def _quick_chat_dialog():
     tk.Label(root, text="🔥 Quick Chat with Forge AI", font=("Segoe UI", 14, "bold"),
              bg=bg, fg=orange).pack(pady=(12, 6))
 
-    # Model selector — dynamically fetch from API
+    # Model selector - dynamically fetch from API
     model_frame = tk.Frame(root, bg=bg)
     model_frame.pack(fill="x", padx=20)
     tk.Label(model_frame, text="Model:", bg=bg, fg=tx, font=font_main).grid(row=0, column=0, padx=(0, 6), sticky="w")
@@ -457,7 +457,7 @@ def _quick_research_dialog():
     from tkinter import scrolledtext
 
     root = tk.Tk()
-    root.title("The Forge — Quick Research")
+    root.title("The Forge - Quick Research")
     root.geometry("700x500")
     root.configure(bg="#0a0b1a")
     root.attributes("-topmost", True)
@@ -516,7 +516,7 @@ def _evolve_dialog():
     import tkinter as tk
 
     root = tk.Tk()
-    root.title("The Forge — Self-Improve")
+    root.title("The Forge - Self-Improve")
     root.geometry("500x250")
     root.configure(bg="#0a0b1a")
     root.attributes("-topmost", True)
@@ -636,7 +636,7 @@ def main():
     ides = detect_running_ides()
     print(f"""
   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   THE FORGE — Desktop Integration
+   THE FORGE - Desktop Integration
   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    System Tray:     Active
    Global Hotkey:   Ctrl+Shift+F

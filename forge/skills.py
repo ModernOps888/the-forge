@@ -1,5 +1,5 @@
 """
-The Forge — Skill DNA Engine
+The Forge - Skill DNA Engine
 
 A Skill DNA is a compiled, benchmarked, cryptographically-certified Vitalis .sl
 function that represents a reusable, verifiable capability.

@@ -1,5 +1,5 @@
 """
-The Forge — Local Skill & Artifact Marketplace
+The Forge - Local Skill & Artifact Marketplace
 
 A local-first, hash-verified registry of:
   - Skill DNAs (compiled Vitalis hot-path functions)
@@ -49,7 +49,7 @@ class IndexEntry:
 # ── Registry ──────────────────────────────────────────────────────────────────
 
 class Marketplace:
-    """Local marketplace — search, install, publish, compare Forge artifacts."""
+    """Local marketplace - search, install, publish, compare Forge artifacts."""
 
     def __init__(self, root: Path | str = MARKETPLACE_ROOT):
         self.root = Path(root)
@@ -278,7 +278,7 @@ class Marketplace:
                 f"  {'Language':15s}│ {a.language:>14s}  │ {b.language:>14s}",
                 f"  {'Kind':15s}│ {a.kind:>14s}  │ {b.kind:>14s}",
                 f"  {'─'*55}",
-                f"  Winner: {'A — ' + a.name if a.fitness >= b.fitness else 'B — ' + b.name}",
+                f"  Winner: {'A - ' + a.name if a.fitness >= b.fitness else 'B - ' + b.name}",
             ]
             return "\n".join(lines)
 
